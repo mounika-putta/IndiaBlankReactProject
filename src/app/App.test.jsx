@@ -1,0 +1,222 @@
+import { fireEvent, render, screen, within } from '@testing-library/react'
+import { Provider } from 'react-redux'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+import App from '@/app/App'
+import { makeStore } from '@/store/index'
+
+const ALL = { view: true, add: true, edit: true, delete: true }
+const NONE = { view: false, add: false, edit: false, delete: false }
+const SECTIONS = [
+  'dashboard',
+  'sales',
+  'customers',
+  'quotes',
+  'income',
+  'expenses',
+  'products',
+  'reports',
+  'team',
+]
+
+const sessionFor = (role, permissions) => ({
+  token: 'test-token',
+  user: {
+    id: 1,
+    name: 'Thandi',
+    contact: 'thandi@email.co.za',
+    role,
+    businessName: '',
+    permissions,
+  },
+})
+const owner = sessionFor('Owner', Object.fromEntries(SECTIONS.map((s) => [s, ALL])))
+const cashier = sessionFor('Cashier', {
+  ...Object.fromEntries(SECTIONS.map((s) => [s, NONE])),
+  dashboard: { ...NONE, view: true },
+  sales: { ...NONE, view: true, add: true },
+  customers: { ...NONE, view: true, add: true, edit: true },
+})
+
+const SALES = [
+  {
+    id: 1,
+    date: '2026-12-18',
+    customerId: 1,
+    customerName: 'Lindiwe Ndlovu',
+    channel: 'WhatsApp',
+    lines: [{ description: '2 cakes', qty: 2, price: 320 }],
+    discount: 0,
+    total: 640,
+    payment: 'Paid',
+    draft: false,
+  },
+]
+
+const DOCS = [
+  {
+    id: 7,
+    type: 'Invoice',
+    status: 'Part paid',
+    date: '2026-12-01',
+    validUntil: '2026-12-10', // long past: still owing, so it shows as Overdue
+    customerName: 'Sipho Mbeki',
+    lines: [{ description: 'Catering', qty: 1, price: 2800 }],
+    total: 2800,
+    amountPaid: 1000,
+  },
+  {
+    id: 8,
+    type: 'Quote',
+    status: 'Draft',
+    date: '2026-12-02',
+    customerName: 'Zanele K',
+    lines: [{ description: 'Cake', qty: 1, price: 500 }],
+    total: 500,
+    amountPaid: 0,
+  },
+]
+
+/** Minimal stand-in for the SMME API. */
+function mockApi({ login = owner } = {}) {
+  const calls = []
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url, init = {}) => {
+      const path = new URL(url).pathname.replace(/^\/api/, '')
+      const method = init.method ?? 'GET'
+      calls.push(`${method} ${path}`)
+      const json = (body, status = 200) => new Response(JSON.stringify(body), { status })
+
+      if (path === '/auth/login' && method === 'POST') {
+        const { password } = JSON.parse(init.body)
+        return password === 'wrongpass'
+          ? json({ title: 'That email/mobile number or password is not right.', status: 401 }, 401)
+          : json(login)
+      }
+      if (path === '/auth/me') return json(login.user)
+      if (path === '/settings')
+        return json({
+          productList: true,
+          stockCounting: true,
+          quotesModule: true,
+          business: { name: '' },
+        })
+      if (path === '/sales') return json(SALES)
+      if (path === '/quotes') return json(DOCS)
+      if (path === '/quotes/7/payments' && method === 'POST') {
+        const { amount } = JSON.parse(init.body)
+        const paid = DOCS[0].amountPaid + amount
+        return json({ ...DOCS[0], amountPaid: paid, status: paid >= 2800 ? 'Paid' : 'Part paid' })
+      }
+      return json([])
+    }),
+  )
+  return calls
+}
+
+const renderApp = () =>
+  render(
+    <Provider store={makeStore()}>
+      <App />
+    </Provider>,
+  )
+
+const signIn = (contact = 'thandi@email.co.za', password = 'secret123') => {
+  fireEvent.change(screen.getByLabelText('Email or mobile number'), { target: { value: contact } })
+  fireEvent.change(screen.getByLabelText('Password'), { target: { value: password } })
+  fireEvent.click(screen.getByRole('button', { name: 'Sign in' }))
+}
+
+describe('App', () => {
+  beforeEach(() => {
+    window.location.hash = ''
+  })
+  afterEach(() => {
+    localStorage.clear()
+    vi.unstubAllGlobals()
+  })
+
+  it('shows the login screen to signed-out users', () => {
+    mockApi()
+    renderApp()
+    expect(screen.getByRole('heading', { name: 'Welcome back' })).toBeInTheDocument()
+  })
+
+  it('validates the registration form (three fields only)', () => {
+    mockApi()
+    window.location.hash = '#/register'
+    renderApp()
+    fireEvent.click(screen.getByRole('button', { name: 'Create account' }))
+    expect(screen.getByText('Please tell us your name.')).toBeInTheDocument()
+    expect(screen.getByText('Use at least 8 characters.')).toBeInTheDocument()
+  })
+
+  it('shows the API error when the password is wrong', async () => {
+    mockApi()
+    renderApp()
+    signIn('thandi@email.co.za', 'wrongpass')
+    expect(
+      await screen.findByText('That email/mobile number or password is not right.'),
+    ).toBeInTheDocument()
+  })
+
+  it('signs in, calls the API with the token and shows the left menu and sales', async () => {
+    const calls = mockApi()
+    renderApp()
+    signIn()
+    expect(await screen.findByRole('heading', { name: 'Dashboard' })).toBeInTheDocument()
+    const nav = screen.getByRole('navigation', { name: 'Main' })
+    fireEvent.click(within(nav).getByRole('link', { name: /Sales/ }))
+    expect(await screen.findByText('Lindiwe Ndlovu')).toBeInTheDocument()
+    expect(calls).toContain('GET /sales')
+    expect(localStorage.getItem('smme.token')).toBe('test-token')
+  })
+
+  it('only loads and shows what the Cashier role may use', async () => {
+    const calls = mockApi({ login: cashier })
+    renderApp()
+    signIn('cashier@shop.co.za')
+    await screen.findByRole('heading', { name: 'Dashboard' })
+    const nav = screen.getByRole('navigation', { name: 'Main' })
+    expect(within(nav).getByRole('link', { name: /Customers/ })).toBeInTheDocument()
+    expect(within(nav).queryByRole('link', { name: /Expenses/ })).toBeNull()
+    expect(within(nav).queryByRole('link', { name: /Team/ })).toBeNull()
+    expect(calls).toContain('GET /customers')
+    expect(calls).not.toContain('GET /expenses')
+    expect(calls).not.toContain('GET /roles')
+  })
+
+  it('lists invoices with Overdue status, a Receipts tab and records a payment', async () => {
+    const calls = mockApi()
+    renderApp()
+    signIn()
+    await screen.findByRole('heading', { name: 'Dashboard' })
+    const nav = screen.getByRole('navigation', { name: 'Main' })
+    fireEvent.click(within(nav).getByRole('link', { name: /Quotes & Invoices/ }))
+    expect(await screen.findByText('Sipho Mbeki')).toBeInTheDocument()
+    expect(screen.getByText('Overdue')).toBeInTheDocument()
+    // Receipts tab: only invoices with a payment recorded (the quote is not listed).
+    fireEvent.click(screen.getByRole('button', { name: 'Receipts' }))
+    expect(screen.queryByText('Zanele K')).toBeNull()
+    expect(screen.getByText('REC-0007')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Invoices' }))
+    fireEvent.click(screen.getByRole('button', { name: 'View' }))
+    expect(await screen.findByText('Balance owing')).toBeInTheDocument()
+    fireEvent.change(screen.getByLabelText('Amount received'), { target: { value: '800' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Record payment' }))
+    await screen.findByText('Payment recorded')
+    expect(calls).toContain('POST /quotes/7/payments')
+  })
+
+  it('opens the full menu from the mobile menu button', async () => {
+    mockApi()
+    renderApp()
+    signIn()
+    await screen.findByRole('heading', { name: 'Dashboard' })
+    fireEvent.click(screen.getByRole('button', { name: 'Open menu' }))
+    const menu = screen.getByRole('navigation', { name: 'Menu' })
+    expect(within(menu).getByRole('link', { name: /Quotes & Invoices/ })).toBeInTheDocument()
+    expect(within(menu).getByRole('link', { name: /Team & Roles/ })).toBeInTheDocument()
+  })
+})
