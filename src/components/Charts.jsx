@@ -1,6 +1,6 @@
 import { money } from '@/lib/format'
 
-/** Grouped bars: money in (green) vs money out (orange). Labels are text, not colour only. */
+/** Grouped bars: income (green) vs expenses (orange). Labels are text, not colour only. */
 export function MoneyBars({ data }) {
   const max = Math.max(1, ...data.flatMap((d) => [d.income, d.expenses]))
   return (
@@ -8,7 +8,7 @@ export function MoneyBars({ data }) {
       <figure
         className="bars"
         style={{ margin: 0 }}
-        aria-label="Money in versus money out by month"
+        aria-label="Income versus expenses by month"
       >
         {data.map((d) => (
           <div
@@ -26,10 +26,10 @@ export function MoneyBars({ data }) {
       </figure>
       <div className="legend">
         <span>
-          <i className="dot dot-in" /> Money in
+          <i className="dot dot-in" /> Income
         </span>
         <span>
-          <i className="dot dot-out" /> Money out
+          <i className="dot dot-out" /> Expenses
         </span>
       </div>
     </div>

@@ -33,8 +33,8 @@ export default function ReportsPage() {
           value={money(sum(sales, (s) => s.total))}
           note={`${sales.length} sales`}
         />
-        <StatCard tone="green" label="Money in" value={money(sum(income))} />
-        <StatCard tone="orange" label="Money out" value={money(sum(expenses))} />
+        <StatCard tone="green" label="Income" value={money(sum(income))} />
+        <StatCard tone="orange" label="Expenses" value={money(sum(expenses))} />
         <StatCard
           label="Income less expenses"
           value={money(sum(income) - sum(expenses))}
