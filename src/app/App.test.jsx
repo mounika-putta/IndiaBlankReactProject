@@ -142,6 +142,31 @@ function mockApi({ login = owner } = {}) {
         const paid = DOCS[0].amountPaid + amount
         return json({ ...DOCS[0], amountPaid: paid, status: paid >= 2800 ? 'Paid' : 'Part paid' })
       }
+      if (path === '/products' && method === 'GET')
+        return json([{ id: 5, name: 'Cake box', trackStock: true, stock: 3, lowStockLevel: 5 }])
+      if (path === '/products/5/stock' && method === 'POST') {
+        const sent = JSON.parse(init.body)
+        calls.push(sent)
+        return json({ id: 5, name: 'Cake box', trackStock: true, stock: 3 + sent.change })
+      }
+      if (path === '/expenses' && method === 'GET')
+        return json([
+          {
+            id: 3,
+            date: new Date().toISOString().slice(0, 10),
+            description: 'Flour',
+            category: 'Stock',
+            amount: 250,
+            method: 'EFT',
+            supplier: 'Makro',
+            attachments: [{ id: 4, fileName: 'slip.png', contentType: 'image/png', size: 2048 }],
+          },
+        ])
+      if (path === '/expenses' && method === 'POST') {
+        const sent = JSON.parse(init.body)
+        calls.push(sent)
+        return json({ ...sent, id: 9, attachments: [] })
+      }
       return json([])
     }),
   )
@@ -240,6 +265,60 @@ describe('App', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Record payment' }))
     await screen.findByText('Payment recorded')
     expect(calls).toContain('POST /quotes/7/payments')
+  })
+
+  it('views a receipt and saves an expense with an attachment', async () => {
+    const calls = mockApi()
+    renderApp()
+    signIn()
+    await screen.findByRole('heading', { name: 'Dashboard' })
+    const nav = screen.getByRole('navigation', { name: 'Main' })
+    fireEvent.click(within(nav).getByRole('link', { name: /Expenses/ }))
+
+    fireEvent.click(await screen.findByRole('button', { name: 'View slip.png' }))
+    expect(await screen.findByRole('img', { name: 'slip.png' })).toBeInTheDocument()
+    expect(calls).toContain('GET /expenses/3/attachments/4')
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }))
+
+    fireEvent.click(screen.getByRole('button', { name: '+ Expense' }))
+    fireEvent.change(screen.getByLabelText('Description'), { target: { value: 'Boxes' } })
+    fireEvent.change(screen.getByLabelText('Amount'), { target: { value: '80.50' } })
+    fireEvent.change(screen.getByLabelText('Supplier / recipient (optional)'), {
+      target: { value: 'PackCo' },
+    })
+    fireEvent.change(screen.getByLabelText('Receipt / attachment (optional)'), {
+      target: { files: [new File(['%PDF'], 'bill.pdf', { type: 'application/pdf' })] },
+    })
+    expect(await screen.findByText('bill.pdf')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Save expense' }))
+    await screen.findByText('Expense saved')
+    const sent = calls.find((c) => typeof c === 'object')
+    expect(sent).toMatchObject({ supplier: 'PackCo', amount: 80.5 })
+    expect(sent.newAttachments).toEqual([
+      { fileName: 'bill.pdf', contentType: 'application/pdf', data: btoa('%PDF') },
+    ])
+  })
+
+  it('increases and decreases stock with a reason', async () => {
+    const calls = mockApi()
+    renderApp()
+    signIn()
+    await screen.findByRole('heading', { name: 'Dashboard' })
+    const nav = screen.getByRole('navigation', { name: 'Main' })
+    fireEvent.click(within(nav).getByRole('link', { name: /Products/ }))
+    expect(await screen.findByText('Low stock')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Adjust stock' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Decrease' }))
+    fireEvent.change(screen.getByLabelText('Quantity'), { target: { value: '4' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Update stock' }))
+    expect(screen.getByText('Only 3 in stock.')).toBeInTheDocument()
+
+    fireEvent.change(screen.getByLabelText('Quantity'), { target: { value: '2' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Damaged' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Update stock' }))
+    await screen.findByText('Stock updated')
+    expect(calls.find((c) => typeof c === 'object')).toEqual({ change: -2, reason: 'Damaged' })
   })
 
   it('opens the full menu from the mobile menu button', async () => {

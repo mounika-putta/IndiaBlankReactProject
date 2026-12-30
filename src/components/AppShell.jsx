@@ -154,11 +154,7 @@ export default function AppShell({ route, title, action, children }) {
 
       {menuOpen && (
         <div className="drawer-backdrop" onClick={closeMenu} role="presentation">
-          <nav
-            className="drawer"
-            aria-label="Menu"
-            onClick={(e) => e.stopPropagation()}
-          >
+          <nav className="drawer" aria-label="Menu" onClick={(e) => e.stopPropagation()}>
             <div className="logo">
               <span className="logo-mark">S</span>
               <span>
@@ -199,7 +195,7 @@ export default function AppShell({ route, title, action, children }) {
           </a>
         ) : (
           <a href="#/income" aria-current={current('/income')}>
-            Money
+            Income
           </a>
         )}
         <a href="#/customers" aria-current={current('/customers')}>

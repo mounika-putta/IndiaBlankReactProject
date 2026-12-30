@@ -5,10 +5,10 @@ import { EmptyState, PeriodChips, StatCard } from '@/components/ui'
 import usePermissions from '@/hooks/usePermissions'
 import { money, shortDate } from '@/lib/format'
 import { inPeriod, lastMonths, sum } from '@/lib/period'
+import { isLowStock } from '@/lib/stock'
 import { useState } from 'react'
 
 const PERIODS = ['This month', 'Last month', 'All time']
-const LOW_STOCK = 5
 
 export default function DashboardPage() {
   const [period, setPeriod] = useState('This month')
@@ -24,9 +24,7 @@ export default function DashboardPage() {
   const pIn = sum(income.filter((i) => inPeriod(i.date, period)))
   const pOut = sum(expenses.filter((e) => inPeriod(e.date, period)))
   const unpaid = sales.filter((s) => s.payment !== 'Paid')
-  const lowStock = settings.stockCounting
-    ? products.filter((p) => p.trackStock && (p.stock ?? 0) <= LOW_STOCK)
-    : []
+  const lowStock = settings.stockCounting ? products.filter(isLowStock) : []
   const waiting = quotes.filter((q) => q.type === 'Quote' && q.status === 'Sent')
 
   const months = lastMonths(6).map((m) => ({
@@ -99,7 +97,7 @@ export default function DashboardPage() {
         )}
         {can('income', 'add') && (
           <a className="btn btn-ghost" style={{ color: 'var(--green)' }} href="#/income?new=1">
-            + Money in
+            + Income
           </a>
         )}
         {can('expenses', 'add') && (
@@ -113,7 +111,7 @@ export default function DashboardPage() {
         <div className="card">
           <EmptyState
             title="Welcome! Nothing recorded yet"
-            text="Record your first sale, money in or expense and your numbers will appear here."
+            text="Record your first sale, income or expense and your numbers will appear here."
             action={
               <a className="btn btn-green" href="#/sales/new">
                 + Add your first sale
@@ -131,12 +129,12 @@ export default function DashboardPage() {
               note={`${pSales.length} sales`}
             />
             {can('income') && (
-              <StatCard tone="green" label="Money in" value={money(pIn)} note="Income received" />
+              <StatCard tone="green" label="Income" value={money(pIn)} note="Income received" />
             )}
             {can('expenses') && (
               <StatCard
                 tone="orange"
-                label="Money out"
+                label="Expenses"
                 value={money(pOut)}
                 note="Expenses recorded"
               />
@@ -152,7 +150,7 @@ export default function DashboardPage() {
           <div className="two-col">
             {can('income') && can('expenses') && (
               <div className="card">
-                <h2>Money in vs money out</h2>
+                <h2>Income vs expenses</h2>
                 <MoneyBars data={months} />
               </div>
             )}

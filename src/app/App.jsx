@@ -59,14 +59,14 @@ const SCREENS = {
     page: <QuotesPage mode="new" docType="Invoice" />,
   },
   '/income': {
-    title: 'Money in & money out',
+    title: 'Income',
     section: 'income',
-    page: <MoneyPage kind="income" />,
+    page: <MoneyPage key="income" kind="income" />,
   },
   '/expenses': {
-    title: 'Money in & money out',
+    title: 'Expenses',
     section: 'expenses',
-    page: <MoneyPage kind="expenses" />,
+    page: <MoneyPage key="expenses" kind="expenses" />,
   },
   '/products': { title: 'Products & stock', section: 'products', page: <ProductsPage /> },
   '/reports': { title: 'Reports', section: 'reports', page: <ReportsPage /> },
