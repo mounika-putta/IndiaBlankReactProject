@@ -14,6 +14,7 @@ import LoginPage from '@/pages/LoginPage'
 import ForgotPasswordPage from '@/pages/ForgotPasswordPage'
 import MoneyPage from '@/pages/MoneyPage'
 import ProductsPage from '@/pages/ProductsPage'
+import RolesPage from '@/pages/RolesPage'
 import QuotesPage from '@/pages/QuotesPage'
 import RegisterPage from '@/pages/RegisterPage'
 import ReportsPage from '@/pages/ReportsPage'
@@ -22,6 +23,7 @@ import SalesPage from '@/pages/SalesPage'
 import SettingsPage from '@/pages/SettingsPage'
 import SetupPage from '@/pages/SetupPage'
 import TeamPage from '@/pages/TeamPage'
+import UsersPage from '@/pages/UsersPage'
 import { refreshSession, sessionExpired } from '@/store/slices/authSlice'
 import { fetchCustomers } from '@/store/slices/customerSlice'
 import { fetchExpenses } from '@/store/slices/expenseSlice'
@@ -62,18 +64,20 @@ const SCREENS = {
     page: <QuotesPage mode="new" docType="Invoice" />,
   },
   '/income': {
-    title: 'Money in & money out',
+    title: 'Income',
     section: 'income',
-    page: <MoneyPage kind="income" />,
+    page: <MoneyPage key="income" kind="income" />,
   },
   '/expenses': {
-    title: 'Money in & money out',
+    title: 'Expenses',
     section: 'expenses',
-    page: <MoneyPage kind="expenses" />,
+    page: <MoneyPage key="expenses" kind="expenses" />,
   },
   '/products': { title: 'Products & stock', section: 'products', page: <ProductsPage /> },
   '/reports': { title: 'Reports', section: 'reports', page: <ReportsPage /> },
   '/team': { title: 'Team & roles', section: 'team', page: <TeamPage /> },
+  '/roles': { title: 'Role management', section: 'team', page: <RolesPage /> },
+  '/users': { title: 'User management', section: 'team', page: <UsersPage /> },
   '/settings': { title: 'Settings & help', page: <SettingsPage /> },
 }
 

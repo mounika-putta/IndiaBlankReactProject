@@ -156,10 +156,36 @@ export default function SettingsPage() {
             settings={settings}
             dispatch={dispatch}
             field="stockCounting"
-            label="Stock counting"
-            hint="Count quantities for products you track."
+            label="Stock tracking"
+            hint="Keep quantities for products you track."
             disabled={!settings.productList || !canEdit}
           />
+          {settings.productList && settings.stockCounting && (
+            <fieldset disabled={!canEdit} style={{ border: 0, padding: 0, margin: 0 }}>
+              <ChipGroup
+                label="Reduce stock when"
+                options={['Sale is saved', 'Sale is paid']}
+                value={settings.stockDeductWhen === 'Paid' ? 'Sale is paid' : 'Sale is saved'}
+                onChange={(v) =>
+                  dispatch(
+                    saveSettings({
+                      changes: { stockDeductWhen: v === 'Sale is paid' ? 'Paid' : 'Saved' },
+                    }),
+                  )
+                }
+              />
+              <ChipGroup
+                label="If there is not enough stock"
+                options={['Warn only', 'Block the sale']}
+                value={settings.blockInsufficientStock ? 'Block the sale' : 'Warn only'}
+                onChange={(v) =>
+                  dispatch(
+                    saveSettings({ changes: { blockInsufficientStock: v === 'Block the sale' } }),
+                  )
+                }
+              />
+            </fieldset>
+          )}
           <Switch
             settings={settings}
             dispatch={dispatch}

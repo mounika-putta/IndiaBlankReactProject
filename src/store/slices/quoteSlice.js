@@ -47,7 +47,9 @@ export const recordInvoicePayment = createAsyncThunk(
   'quote/recordPayment',
   async ({ id, amount }, { dispatch }) => {
     const saved = await quoteService.recordPayment(id, amount)
-    dispatch(showToast(saved.status === 'Paid' ? 'Payment recorded – invoice paid' : 'Payment recorded'))
+    dispatch(
+      showToast(saved.status === 'Paid' ? 'Payment recorded – invoice paid' : 'Payment recorded'),
+    )
     return saved
   },
 )

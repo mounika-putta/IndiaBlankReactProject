@@ -136,12 +136,32 @@ function AddSale() {
   const subtotal = lines.reduce((n, l) => n + (Number(l.qty) || 0) * (Number(l.price) || 0), 0)
   const disc = Math.min(Number(discount) || 0, subtotal)
   const total = subtotal - disc
+  // Quantity wanted per product (the same product can be on more than one line).
+  const wanted = lines.reduce(
+    (all, l) =>
+      l.productId ? { ...all, [l.productId]: (all[l.productId] ?? 0) + (Number(l.qty) || 0) } : all,
+    {},
+  )
+  const stockWarnings = settings.stockCounting
+    ? products
+        .filter((p) => p.trackStock && (p.stock ?? 0) < (wanted[p.id] ?? 0))
+        .map((p) => `Only ${p.stock ?? 0} ${p.name} in stock.`)
+    : []
+  // The business may block short sales; under "when paid", unpaid sales don't take stock yet.
+  const blocked =
+    stockWarnings.length > 0 &&
+    settings.blockInsufficientStock &&
+    (settings.stockDeductWhen !== 'Paid' || payment === 'Paid')
   const setLine = (i, p) => setLines((ls) => ls.map((l, j) => (j === i ? { ...l, ...p } : l)))
   const save = (draft) => {
     const filled = lines.filter((l) => l.description.trim() || Number(l.price) > 0)
     // Only an amount or an item description is required (BRS 17.12).
     if (filled.length === 0) {
       setError('Add what was sold or an amount to save this sale.')
+      return
+    }
+    if (!draft && blocked) {
+      setError(`${stockWarnings.join(' ')} Reduce the quantity or add stock first.`)
       return
     }
     const match = customers.find((c) => c.name.toLowerCase() === customer.trim().toLowerCase())
@@ -179,7 +199,11 @@ function AddSale() {
         // BRS 7.3: the invoice or receipt is offered after saving and never compulsory.
         if (draft || after === 'sale' || !canDocument) return navigate('/sales')
         const isReceipt = after === 'receipt'
-        const docLines = saleLines.map(({ description, qty, price }) => ({ description, qty, price }))
+        const docLines = saleLines.map(({ description, qty, price }) => ({
+          description,
+          qty,
+          price,
+        }))
         if (disc > 0) docLines.push({ description: 'Discount', qty: 1, price: -disc })
         try {
           const doc = await dispatch(
@@ -207,17 +231,6 @@ function AddSale() {
       .catch(() => {}) // the error toast is shown by the ui slice
   }
 
-  // Warn (never block) when a stock-counted product has less stock than the quantity sold.
-  const stockWarnings = settings.stockCounting
-    ? lines
-        .map((l) => {
-          const p = products.find((x) => x.id === l.productId)
-          return p?.trackStock && (p.stock ?? 0) < (Number(l.qty) || 0)
-            ? `Only ${p.stock ?? 0} ${p.name} in stock.`
-            : null
-        })
-        .filter(Boolean)
-    : []
   return (
     <div className="two-col">
       <form
@@ -379,7 +392,7 @@ function AddSale() {
 
         {stockWarnings.map((w) => (
           <output key={w} className="error" style={{ display: 'block', marginBottom: 8 }}>
-            ⚠ {w} You can still save this sale.
+            ⚠ {w} {blocked ? 'This sale cannot be saved.' : 'You can still save this sale.'}
           </output>
         ))}
         {error && (

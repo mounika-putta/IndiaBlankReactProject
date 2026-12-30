@@ -49,7 +49,7 @@ const messageFrom = (body, status) => {
   return 'Something went wrong. Please try again.'
 }
 
-async function request(method, path, body, { auth = true } = {}) {
+async function request(method, path, body, { auth = true, asBlob = false } = {}) {
   const headers = { Accept: 'application/json' }
   if (body !== undefined) headers['Content-Type'] = 'application/json'
   const token = session.token()
@@ -70,6 +70,7 @@ async function request(method, path, body, { auth = true } = {}) {
   }
 
   if (response.status === 204) return null
+  if (asBlob && response.ok) return response.blob()
   const text = await response.text()
   const data = text ? JSON.parse(text) : null
 
@@ -84,6 +85,7 @@ async function request(method, path, body, { auth = true } = {}) {
 
 export const http = {
   get: (path, opts) => request('GET', path, undefined, opts),
+  blob: (path) => request('GET', path, undefined, { asBlob: true }),
   post: (path, body, opts) => request('POST', path, body ?? {}, opts),
   put: (path, body, opts) => request('PUT', path, body, opts),
   delete: (path, opts) => request('DELETE', path, undefined, opts),

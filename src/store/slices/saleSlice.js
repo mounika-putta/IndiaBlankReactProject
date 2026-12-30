@@ -2,22 +2,36 @@ import { createAsyncThunk, createSlice } from '@reduxjs/toolkit'
 
 import { upsert } from '@/services/api'
 import saleService from '@/services/saleService'
+import { fetchProducts } from '@/store/slices/productSlice'
 import { showToast } from '@/store/slices/uiSlice'
 
 export const fetchSales = createAsyncThunk('sale/fetch', () => saleService.getAll())
 
-/** Create or update. Items without a numeric id are created on the server. */
-export const saveSale = createAsyncThunk('sale/save', async ({ item, message }, { dispatch }) => {
-  const saved = await saleService.save(item)
-  dispatch(showToast(message ?? 'Saved'))
-  return saved
-})
+/** Sales move stock on the server, so reload the quantities for people who may see them. */
+const refreshStock = (dispatch, getState) => {
+  if (getState().auth.user?.permissions?.products?.view) dispatch(fetchProducts())
+}
 
-export const removeSale = createAsyncThunk('sale/remove', async ({ id, message }, { dispatch }) => {
-  await saleService.remove(id)
-  dispatch(showToast(message ?? 'Deleted'))
-  return id
-})
+/** Create or update. Items without a numeric id are created on the server. */
+export const saveSale = createAsyncThunk(
+  'sale/save',
+  async ({ item, message }, { dispatch, getState }) => {
+    const saved = await saleService.save(item)
+    dispatch(showToast(message ?? 'Saved'))
+    refreshStock(dispatch, getState)
+    return saved
+  },
+)
+
+export const removeSale = createAsyncThunk(
+  'sale/remove',
+  async ({ id, message }, { dispatch, getState }) => {
+    await saleService.remove(id)
+    dispatch(showToast(message ?? 'Deleted'))
+    refreshStock(dispatch, getState)
+    return id
+  },
+)
 
 const saleSlice = createSlice({
   name: 'sale',

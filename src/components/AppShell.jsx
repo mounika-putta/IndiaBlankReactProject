@@ -14,6 +14,17 @@ const NAV = [
   { path: '/products', label: 'Products & Stock', icon: 'P', module: 'productList' },
   { path: '/reports', label: 'Reports', icon: 'R' },
   { path: '/team', label: 'Team & Roles', icon: 'T' },
+  {
+    // Dropdown: roles and the people who hold them (Owner only; the API enforces the same rule).
+    key: 'user-management',
+    label: 'User Management',
+    icon: 'U',
+    ownerOnly: true,
+    children: [
+      { path: '/roles', label: 'Roles' },
+      { path: '/users', label: 'Users' },
+    ],
+  },
 ]
 const SidebarMark = ({ logo }) =>
   logo ? (
@@ -27,11 +38,12 @@ export default function AppShell({ route, title, action, children }) {
   const settings = useSelector((s) => s.settings)
   const onSignOut = () => dispatch(logoutUser()).then(() => navigate('/login'))
   // Modules switched off are hidden from navigation (BR-17).
-  const { can } = usePermissions()
+  const { can, isOwner } = usePermissions()
   // Hide switched-off modules (BR-17) and sections the role cannot open (BR-20).
   const items = NAV.filter((i) => {
     if (i.module === 'productList' && !settings.productList) return false
     if (i.module === 'quotes' && !settings.quotesModule) return false
+    if (i.ownerOnly) return isOwner // User Management is for the Owner only
     return can(i.path.slice(1))
   })
   const current = (p) => (route === p || route.startsWith(`${p}/`) ? 'page' : undefined)
@@ -39,6 +51,54 @@ export default function AppShell({ route, title, action, children }) {
   // Phones have no sidebar, so the ☰ button opens the full menu (BRS 17.3 and 17.11).
   const [menuOpen, setMenuOpen] = useState(false)
   const closeMenu = () => setMenuOpen(false)
+  // The User Management dropdown opens by itself on its own pages, and can be toggled by hand.
+  const [groupToggled, setGroupToggled] = useState(null)
+  const childActive = (g) => g.children.some((c) => current(c.path))
+
+  /** The menu entries, shared by the sidebar and the phone menu. */
+  const renderItems = (onNavigate) =>
+    items.map((i) => {
+      if (!i.children) {
+        return (
+          <a key={i.path} href={`#${i.path}`} aria-current={isCurrent(i)} onClick={onNavigate}>
+            <span className="nav-ico" aria-hidden="true">
+              {i.icon}
+            </span>
+            {i.label}
+          </a>
+        )
+      }
+      const open = groupToggled ?? childActive(i)
+      return (
+        <div key={i.key} className="nav-group">
+          <button
+            type="button"
+            className="nav-group-btn"
+            aria-expanded={open}
+            aria-controls={`sub-${i.key}`}
+            data-active={childActive(i) || undefined}
+            onClick={() => setGroupToggled(!open)}
+          >
+            <span className="nav-ico" aria-hidden="true">
+              {i.icon}
+            </span>
+            {i.label}
+            <span className="nav-chevron" aria-hidden="true">
+              ›
+            </span>
+          </button>
+          {open && (
+            <div className="nav-sub" id={`sub-${i.key}`}>
+              {i.children.map((c) => (
+                <a key={c.path} href={`#${c.path}`} aria-current={current(c.path)} onClick={onNavigate}>
+                  {c.label}
+                </a>
+              ))}
+            </div>
+          )}
+        </div>
+      )
+    })
   return (
     <div className="shell">
       <aside className="sidebar">
@@ -50,14 +110,7 @@ export default function AppShell({ route, title, action, children }) {
           </span>
         </div>
         <nav className="nav" aria-label="Main">
-          {items.map((i) => (
-            <a key={i.path} href={`#${i.path}`} aria-current={isCurrent(i)}>
-              <span className="nav-ico" aria-hidden="true">
-                {i.icon}
-              </span>
-              {i.label}
-            </a>
-          ))}
+          {renderItems()}
         </nav>
         <div className="nav-foot">
           <a href="#/settings">Settings</a>
@@ -107,11 +160,7 @@ export default function AppShell({ route, title, action, children }) {
 
       {menuOpen && (
         <div className="drawer-backdrop" onClick={closeMenu} role="presentation">
-          <nav
-            className="drawer"
-            aria-label="Menu"
-            onClick={(e) => e.stopPropagation()}
-          >
+          <nav className="drawer" aria-label="Menu" onClick={(e) => e.stopPropagation()}>
             <div className="logo">
               <SidebarMark logo={settings.business?.logo} />
               <span>
@@ -121,14 +170,7 @@ export default function AppShell({ route, title, action, children }) {
                 </span>
               </span>
             </div>
-            {items.map((i) => (
-              <a key={i.path} href={`#${i.path}`} aria-current={isCurrent(i)} onClick={closeMenu}>
-                <span className="nav-ico" aria-hidden="true">
-                  {i.icon}
-                </span>
-                {i.label}
-              </a>
-            ))}
+            {renderItems(closeMenu)}
             <a href="#/settings" onClick={closeMenu}>
               Settings & help
             </a>
@@ -159,7 +201,7 @@ export default function AppShell({ route, title, action, children }) {
           </a>
         ) : (
           <a href="#/income" aria-current={current('/income')}>
-            Money
+            Income
           </a>
         )}
         <a href="#/customers" aria-current={current('/customers')}>

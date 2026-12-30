@@ -25,11 +25,11 @@ export const removeProduct = createAsyncThunk(
   },
 )
 
-/** Type the new counted quantity; the API records the difference as a stock movement. */
+/** Increase (positive) or decrease (negative) stock; the API records it as a stock movement. */
 export const adjustProductStock = createAsyncThunk(
   'product/adjustStock',
-  async ({ id, quantity, reason }, { dispatch }) => {
-    const saved = await productService.adjustStock(id, quantity, reason)
+  async ({ id, change, reason }, { dispatch }) => {
+    const saved = await productService.adjustStock(id, change, reason)
     dispatch(showToast('Stock updated'))
     return saved
   },

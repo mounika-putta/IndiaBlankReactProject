@@ -130,9 +130,7 @@ function QuoteList() {
                           <button
                             className="btn btn-link"
                             onClick={() =>
-                              dispatch(
-                                recordInvoicePayment({ id: q.id, amount: balanceOf(q) }),
-                              )
+                              dispatch(recordInvoicePayment({ id: q.id, amount: balanceOf(q) }))
                             }
                           >
                             Mark paid

@@ -1,17 +1,151 @@
+import { useCallback, useState } from 'react'
 import { useDispatch, useSelector } from 'react-redux'
+
+import AttachmentViewer from '@/components/AttachmentViewer'
+import { ChipGroup, EmptyState, Field } from '@/components/ui'
 import usePermissions from '@/hooks/usePermissions'
+import { money, uid } from '@/lib/format'
+import { IMAGE_TYPES, toProductImage } from '@/lib/images'
+import { isLowStock } from '@/lib/stock'
+import productService from '@/services/productService'
 import { adjustProductStock, removeProduct, saveProduct } from '@/store/slices/productSlice'
 import { saveSettings } from '@/store/slices/settingsSlice'
-import { useState } from 'react'
-import { ChipGroup, EmptyState, Field } from '@/components/ui'
-import { money, uid } from '@/lib/format'
-const LOW_STOCK = 5
+
+const DIRECTIONS = ['Increase', 'Decrease']
+const REASONS = {
+  Increase: ['Stock received', 'Adjusted'],
+  Decrease: ['Sold', 'Damaged', 'Adjusted'],
+}
+
+const blank = () => ({ id: uid(), name: '', trackStock: false })
+
+/** Optional numbers: an empty box means "not set". */
+const optionalNumber = (value) => (value === '' ? undefined : Number(value))
+
 function StatusBadge({ p }) {
-  if (!p.trackStock) return <span className="badge badge-grey">Not counted</span>
+  if (!p.trackStock) return <span className="badge badge-grey">Not tracked</span>
   if ((p.stock ?? 0) === 0) return <span className="badge badge-red">Out of stock</span>
-  if ((p.stock ?? 0) <= LOW_STOCK) return <span className="badge badge-red">Low stock</span>
+  if (isLowStock(p)) return <span className="badge badge-red">Low stock</span>
   return <span className="badge badge-green">In stock</span>
 }
+
+/** Manually increase or decrease stock, with an optional reason, and see the recent changes. */
+function StockPanel({ product, onClose }) {
+  const dispatch = useDispatch()
+  const [direction, setDirection] = useState('Increase')
+  const [quantity, setQuantity] = useState('')
+  const [reason, setReason] = useState()
+  const [note, setNote] = useState('')
+  const [error, setError] = useState('')
+  const [history, setHistory] = useState(null)
+  const current = product.stock ?? 0
+
+  const submit = (e) => {
+    e.preventDefault()
+    const amount = Number(quantity)
+    if (!Number.isInteger(amount) || amount <= 0)
+      return setError('Enter a whole number greater than 0.')
+    if (direction === 'Decrease' && amount > current) return setError(`Only ${current} in stock.`)
+    setError('')
+    dispatch(
+      adjustProductStock({
+        id: product.id,
+        change: direction === 'Increase' ? amount : -amount,
+        reason: [reason, note.trim()].filter(Boolean).join(': ') || undefined,
+      }),
+    )
+      .unwrap()
+      .then(onClose)
+      .catch(() => {}) // the error toast is shown by the ui slice
+  }
+
+  const showHistory = () =>
+    productService
+      .movements(product.id)
+      .then((rows) => setHistory(rows ?? []))
+      .catch((e) => setError(e.message))
+
+  return (
+    <form className="card" onSubmit={submit} noValidate>
+      <h2>Adjust stock – {product.name}</h2>
+      <p>
+        Current quantity: <strong>{current}</strong>
+      </p>
+      <ChipGroup
+        label="Increase or decrease?"
+        options={DIRECTIONS}
+        value={direction}
+        onChange={(v) => {
+          setDirection(v)
+          setReason(undefined)
+          setError('')
+        }}
+      />
+      <Field label="Quantity" error={error}>
+        {(id) => (
+          <input
+            id={id}
+            className="input"
+            type="number"
+            min={1}
+            step={1}
+            inputMode="numeric"
+            value={quantity}
+            onChange={(e) => setQuantity(e.target.value)}
+          />
+        )}
+      </Field>
+      <ChipGroup
+        label="Reason (optional)"
+        options={REASONS[direction]}
+        value={reason}
+        onChange={(v) => setReason((old) => (old === v ? undefined : v))}
+      />
+      <Field label="Note (optional)">
+        {(id) => (
+          <input
+            id={id}
+            className="input"
+            maxLength={180}
+            value={note}
+            onChange={(e) => setNote(e.target.value)}
+          />
+        )}
+      </Field>
+      <div className="row">
+        <button className="btn" type="submit">
+          Update stock
+        </button>
+        <button className="btn btn-link" type="button" onClick={onClose}>
+          Cancel
+        </button>
+      </div>
+      <div className="history">
+        {history === null ? (
+          <button className="btn btn-link" type="button" onClick={showHistory}>
+            Show stock history
+          </button>
+        ) : history.length === 0 ? (
+          <p className="hint">No stock changes recorded yet.</p>
+        ) : (
+          <>
+            <h3>Stock history</h3>
+            <ul className="hint">
+              {history.map((m) => (
+                <li key={m.id}>
+                  {m.change > 0 ? `+${m.change}` : m.change} → {m.quantityAfter}
+                  {m.reason ? `, ${m.reason}` : ''} (
+                  {new Date(m.createdAt).toLocaleDateString('en-ZA')})
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
+      </div>
+    </form>
+  )
+}
+
 export default function ProductsPage() {
   const dispatch = useDispatch()
   const { can } = usePermissions()
@@ -20,34 +154,73 @@ export default function ProductsPage() {
   const settings = useSelector((s) => s.settings)
   const onSettings = (changes) => dispatch(saveSettings({ changes }))
   const [editing, setEditing] = useState(null)
-  const [adjusting, setAdjusting] = useState(null)
-  const [nameError, setNameError] = useState('')
+  const [adjustingId, setAdjustingId] = useState(null)
+  const [errors, setErrors] = useState({})
+  const [viewing, setViewing] = useState(null)
+  const adjusting = products.find((p) => p.id === adjustingId)
+  const closeViewer = useCallback(() => setViewing(null), [])
   const patch = (p) => setEditing((c) => (c ? { ...c, ...p } : c))
+
+  const open = (product) => {
+    setErrors({})
+    setAdjustingId(null)
+    setEditing(product)
+  }
+
+  // An existing product that is only now being tracked also needs its opening quantity.
+  const newlyTracked = editing?.trackStock && !products.find((p) => p.id === editing.id)?.trackStock
+
+  const pickImage = async (e) => {
+    const file = e.target.files[0]
+    e.target.value = '' // so the same photo can be picked again
+    if (!file) return
+    try {
+      const image = await toProductImage(file)
+      patch({ image })
+      setErrors((old) => ({ ...old, image: '' }))
+    } catch (error) {
+      setErrors((old) => ({ ...old, image: error.message }))
+    }
+  }
+
+  const view = (p) =>
+    setViewing({
+      fileName: `${p.name}.jpg`,
+      contentType: 'image/jpeg',
+      load: () => fetch(p.image).then((r) => r.blob()),
+    })
+
   const submit = (e) => {
     e.preventDefault()
     if (!editing) return
     if (!editing.name.trim()) {
-      setNameError('Product name is required.')
+      setErrors({ name: 'Product name is required.' })
       return
     }
-    dispatch(
-      saveProduct({ item: { ...editing, name: editing.name.trim() }, message: 'Product saved' }),
-    )
+    const whole = (v) => v === undefined || v === null || (Number.isInteger(v) && v >= 0)
+    if (!whole(editing.stock) || !whole(editing.lowStockLevel)) {
+      setErrors({ quantity: 'Quantities must be whole numbers, 0 or more.' })
+      return
+    }
+    const item = { ...editing, name: editing.name.trim() }
+    if (newlyTracked) item.stock = editing.stock ?? 0
+    dispatch(saveProduct({ item, message: 'Product saved' }))
       .unwrap()
       .then(() => {
         setEditing(null)
-        setNameError('')
+        setErrors({})
       })
       .catch(() => {}) // the error toast is shown by the ui slice
   }
-  const applyAdjust = (p) => {
-    const qty = Number(adjusting?.qty)
-    if (!Number.isFinite(qty) || qty < 0) return
-    dispatch(adjustProductStock({ id: p.id, quantity: qty }))
+
+  const remove = () => {
+    if (!window.confirm(`Delete ${editing.name}?`)) return
+    dispatch(removeProduct({ id: editing.id, message: 'Product deleted' }))
       .unwrap()
-      .then(() => setAdjusting(null))
+      .then(() => setEditing(null))
       .catch(() => {})
   }
+
   return (
     <div className="two-col">
       <div>
@@ -74,7 +247,7 @@ export default function ProductsPage() {
               disabled={!settings.productList || !canSwitch}
               onChange={(e) => onSettings({ stockCounting: e.target.checked })}
             />
-            Stock counting
+            Stock tracking
           </label>
           <span className="hint">Service business? Leave both off.</span>
         </div>
@@ -83,7 +256,7 @@ export default function ProductsPage() {
           {!settings.productList ? (
             <EmptyState
               title="Product list is switched off"
-              text="You can still record sales, income and expenses without products."
+              text="You can still record sales, customers, income and expenses without products."
               action={
                 canSwitch && (
                   <button className="btn" onClick={() => onSettings({ productList: true })}>
@@ -98,10 +271,7 @@ export default function ProductsPage() {
               text="Add a product to pick it quickly when recording sales."
               action={
                 can('products', 'add') && (
-                  <button
-                    className="btn"
-                    onClick={() => setEditing({ id: uid(), name: '', trackStock: false })}
-                  >
+                  <button className="btn" onClick={() => open(blank())}>
                     + Add your first product
                   </button>
                 )
@@ -111,9 +281,10 @@ export default function ProductsPage() {
             <table className="table responsive">
               <thead>
                 <tr>
-                  <th>Product</th>
-                  <th className="num">Price</th>
-                  {settings.stockCounting && <th className="num">Stock</th>}
+                  <th>Product name</th>
+                  <th>Category</th>
+                  <th className="num">Selling price</th>
+                  {settings.stockCounting && <th className="num">Current quantity</th>}
                   {settings.stockCounting && <th>Status</th>}
                   <th>
                     <span className="sr-only">Actions</span>
@@ -123,32 +294,36 @@ export default function ProductsPage() {
               <tbody>
                 {products.map((p) => (
                   <tr key={p.id}>
-                    <td className="strong">
-                      <span className="avatar-sm" aria-hidden="true">
-                        {p.name[0]?.toUpperCase()}
-                      </span>
-                      {p.name}
+                    <td>
+                      <div className="product-cell">
+                        {p.image ? (
+                          <button
+                            type="button"
+                            className="thumb-btn"
+                            aria-label={`View image of ${p.name}`}
+                            onClick={() => view(p)}
+                          >
+                            <img className="thumb" src={p.image} alt="" />
+                          </button>
+                        ) : (
+                          <span className="avatar-sm" aria-hidden="true">
+                            {p.name[0]?.toUpperCase()}
+                          </span>
+                        )}
+                        <div>
+                          <div className="strong">{p.name}</div>
+                          {(p.sku || p.description) && (
+                            <div className="hint">
+                              {[p.sku, p.description].filter(Boolean).join(' · ')}
+                            </div>
+                          )}
+                        </div>
+                      </div>
                     </td>
+                    <td className="hide-sm">{p.category ?? '–'}</td>
                     <td className="num">{p.price != null ? money(p.price) : '–'}</td>
                     {settings.stockCounting && (
-                      <td className="num strong">
-                        {adjusting?.id === p.id ? (
-                          <input
-                            className="input"
-                            style={{ width: 80 }}
-                            type="number"
-                            min={0}
-                            aria-label={`New quantity for ${p.name}`}
-                            value={adjusting.qty}
-                            onChange={(e) => setAdjusting({ id: p.id, qty: e.target.value })}
-                            onKeyDown={(e) => e.key === 'Enter' && applyAdjust(p)}
-                          />
-                        ) : p.trackStock ? (
-                          (p.stock ?? 0)
-                        ) : (
-                          '–'
-                        )}
-                      </td>
+                      <td className="num strong">{p.trackStock ? (p.stock ?? 0) : '–'}</td>
                     )}
                     {settings.stockCounting && (
                       <td>
@@ -156,23 +331,19 @@ export default function ProductsPage() {
                       </td>
                     )}
                     <td className="num">
-                      {settings.stockCounting &&
-                        p.trackStock &&
-                        can('products', 'edit') &&
-                        (adjusting?.id === p.id ? (
-                          <button className="btn btn-soft" onClick={() => applyAdjust(p)}>
-                            Save
-                          </button>
-                        ) : (
-                          <button
-                            className="btn btn-link"
-                            onClick={() => setAdjusting({ id: p.id, qty: String(p.stock ?? 0) })}
-                          >
-                            Adjust stock
-                          </button>
-                        ))}
+                      {settings.stockCounting && p.trackStock && can('products', 'edit') && (
+                        <button
+                          className="btn btn-link"
+                          onClick={() => {
+                            setEditing(null)
+                            setAdjustingId(p.id)
+                          }}
+                        >
+                          Adjust stock
+                        </button>
+                      )}
                       {can('products', 'edit') && (
-                        <button className="btn btn-link" onClick={() => setEditing(p)}>
+                        <button className="btn btn-link" onClick={() => open(p)}>
                           Edit
                         </button>
                       )}
@@ -184,8 +355,8 @@ export default function ProductsPage() {
           )}
           {settings.stockCounting && products.length > 0 && (
             <p className="tip">
-              Received new stock? Tap “Adjust stock” and type the new quantity – no purchase order
-              needed.
+              Received, sold or damaged stock? Tap “Adjust stock” to increase or decrease it – no
+              purchase order needed.
             </p>
           )}
         </div>
@@ -196,11 +367,12 @@ export default function ProductsPage() {
           (editing ? (
             <form className="card" onSubmit={submit} noValidate>
               <h2>{typeof editing.id === 'number' ? 'Edit product' : 'Add product'}</h2>
-              <Field label="Product name" error={nameError}>
+              <Field label="Product name" error={errors.name}>
                 {(id) => (
                   <input
                     id={id}
                     className="input"
+                    maxLength={200}
                     value={editing.name}
                     onChange={(e) => patch({ name: e.target.value })}
                   />
@@ -216,11 +388,21 @@ export default function ProductsPage() {
                     className="input"
                     type="number"
                     min={0}
+                    step="0.01"
                     inputMode="decimal"
                     value={editing.price ?? ''}
-                    onChange={(e) =>
-                      patch({ price: e.target.value === '' ? undefined : Number(e.target.value) })
-                    }
+                    onChange={(e) => patch({ price: optionalNumber(e.target.value) })}
+                  />
+                )}
+              </Field>
+              <Field label="Description (optional)">
+                {(id) => (
+                  <textarea
+                    id={id}
+                    className="input"
+                    maxLength={1000}
+                    value={editing.description ?? ''}
+                    onChange={(e) => patch({ description: e.target.value })}
                   />
                 )}
               </Field>
@@ -229,6 +411,7 @@ export default function ProductsPage() {
                   <input
                     id={id}
                     className="input"
+                    maxLength={100}
                     value={editing.category ?? ''}
                     onChange={(e) => patch({ category: e.target.value })}
                   />
@@ -239,29 +422,74 @@ export default function ProductsPage() {
                   <input
                     id={id}
                     className="input"
+                    maxLength={100}
                     value={editing.sku ?? ''}
                     onChange={(e) => patch({ sku: e.target.value })}
                   />
                 )}
               </Field>
+              <Field label="Image (optional)" hint="JPG, PNG or WEBP photo" error={errors.image}>
+                {(id) => (
+                  <input
+                    id={id}
+                    className="input"
+                    type="file"
+                    accept={IMAGE_TYPES}
+                    onChange={pickImage}
+                  />
+                )}
+              </Field>
+              {editing.image && (
+                <div className="row image-preview">
+                  <img className="preview" src={editing.image} alt="Product preview" />
+                  <button className="btn btn-link" type="button" onClick={() => view(editing)}>
+                    View
+                  </button>
+                  <button
+                    className="btn btn-link"
+                    type="button"
+                    onClick={() => patch({ image: null })}
+                  >
+                    Remove image
+                  </button>
+                </div>
+              )}
               {settings.stockCounting && (
                 <>
                   <ChipGroup
-                    label="Count stock for this product?"
+                    label="Track stock?"
                     options={['Yes', 'No']}
                     value={editing.trackStock ? 'Yes' : 'No'}
                     onChange={(v) => patch({ trackStock: v === 'Yes' })}
                   />
-                  {editing.trackStock && typeof editing.id !== 'number' && (
-                    <Field label="Opening stock quantity">
+                  {newlyTracked && (
+                    <Field label="Opening stock quantity" error={errors.quantity}>
                       {(id) => (
                         <input
                           id={id}
                           className="input"
                           type="number"
                           min={0}
-                          value={editing.stock ?? 0}
-                          onChange={(e) => patch({ stock: Number(e.target.value) })}
+                          value={editing.stock ?? ''}
+                          onChange={(e) => patch({ stock: optionalNumber(e.target.value) })}
+                        />
+                      )}
+                    </Field>
+                  )}
+                  {editing.trackStock && (
+                    <Field
+                      label="Low-stock warning (optional)"
+                      hint="Warn me when the quantity is this or less."
+                      error={newlyTracked ? undefined : errors.quantity}
+                    >
+                      {(id) => (
+                        <input
+                          id={id}
+                          className="input"
+                          type="number"
+                          min={0}
+                          value={editing.lowStockLevel ?? ''}
+                          onChange={(e) => patch({ lowStockLevel: optionalNumber(e.target.value) })}
                         />
                       )}
                     </Field>
@@ -280,30 +508,28 @@ export default function ProductsPage() {
                     className="btn btn-link"
                     type="button"
                     style={{ color: 'var(--red)' }}
-                    onClick={() => {
-                      if (!window.confirm(`Delete ${editing.name}?`)) return
-                      dispatch(removeProduct({ id: editing.id, message: 'Product deleted' }))
-                        .unwrap()
-                        .then(() => setEditing(null))
-                        .catch(() => {})
-                    }}
+                    onClick={remove}
                   >
                     Delete
                   </button>
                 )}
               </div>
             </form>
+          ) : adjusting && settings.stockCounting ? (
+            <StockPanel
+              key={adjusting.id}
+              product={adjusting}
+              onClose={() => setAdjustingId(null)}
+            />
           ) : (
             can('products', 'add') && (
-              <button
-                className="btn btn-block"
-                onClick={() => setEditing({ id: uid(), name: '', trackStock: false })}
-              >
+              <button className="btn btn-block" onClick={() => open(blank())}>
                 + Add product
               </button>
             )
           ))}
       </aside>
+      {viewing && <AttachmentViewer {...viewing} onClose={closeViewer} />}
     </div>
   )
 }
