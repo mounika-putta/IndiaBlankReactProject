@@ -6,6 +6,8 @@ import { showToast } from '@/store/slices/uiSlice'
 const defaults = {
   productList: true,
   stockCounting: true,
+  stockDeductWhen: 'Saved',
+  blockInsufficientStock: false,
   quotesModule: true,
   business: { name: '', type: '', address: '', regNumber: '', vat: '' },
 }
@@ -21,6 +23,8 @@ export const saveSettings = createAsyncThunk(
     const saved = await settingsService.save({
       productList: next.productList,
       stockCounting: next.stockCounting,
+      stockDeductWhen: next.stockDeductWhen,
+      blockInsufficientStock: next.blockInsufficientStock,
       quotesModule: next.quotesModule,
       business: next.business,
     })

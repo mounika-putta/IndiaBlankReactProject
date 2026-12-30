@@ -9,7 +9,7 @@ export default function AuthLayout({ footnote, children }) {
           <h1>Run your business from one simple place.</h1>
           <ul>
             <li>Record sales from WhatsApp, calls or walk-ins</li>
-            <li>Track money in and money out</li>
+            <li>Track income and expenses</li>
             <li>Quotes &amp; invoices only when you need them</li>
           </ul>
         </div>
