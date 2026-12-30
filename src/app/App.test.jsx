@@ -288,6 +288,55 @@ describe('App', () => {
     expect(calls.find((c) => typeof c === 'object')).toEqual({ change: -2, reason: 'Damaged' })
   })
 
+  it('blocks a duplicate customer email and adds a new customer from a quote', async () => {
+    const calls = mockApi()
+    const base = globalThis.fetch
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url, init = {}) => {
+        const path = new URL(url).pathname.replace(/^\/api/, '')
+        const method = init.method ?? 'GET'
+        const json = (body) => new Response(JSON.stringify(body))
+        if (path === '/customers' && method === 'GET')
+          return json([{ id: 1, name: 'Lindiwe Ndlovu', email: 'lindi@mail.co.za' }])
+        if ((path === '/customers' || path === '/quotes') && method === 'POST') {
+          const sent = JSON.parse(init.body)
+          calls.push(`${method} ${path}`, sent)
+          return json({ ...sent, id: 20 })
+        }
+        if (path === '/products') return json([{ id: 5, name: 'Cake box', price: 45 }])
+        return base(url, init)
+      }),
+    )
+    renderApp()
+    signIn()
+    await screen.findByRole('heading', { name: 'Dashboard' })
+    const nav = screen.getByRole('navigation', { name: 'Main' })
+    fireEvent.click(within(nav).getByRole('link', { name: /Customers/ }))
+    await screen.findByText('lindi@mail.co.za')
+    const type = (label, value) =>
+      fireEvent.change(screen.getByLabelText(label), { target: { value } })
+
+    fireEvent.click(screen.getByRole('button', { name: '+ Add customer' }))
+    type('Customer name', 'Someone Else')
+    type('Email address (optional)', ' LINDI@mail.co.za ')
+    fireEvent.click(screen.getByRole('button', { name: 'Save customer' }))
+    expect(screen.getByText('Lindiwe Ndlovu already uses this email address.')).toBeInTheDocument()
+    expect(calls).not.toContain('POST /customers')
+
+    window.location.hash = '#/quotes/new'
+    await screen.findByRole('button', { name: 'Save quote' })
+    type('Customer', 'Ben Dube')
+    type('Email address (optional)', 'ben@mail.co.za')
+    type('Line 1 description', 'Cake box')
+    expect(screen.getByLabelText('Line 1 price')).toHaveValue(45)
+    fireEvent.click(screen.getByRole('button', { name: 'Save quote' }))
+    await screen.findByText('Quote saved')
+    const [customer, quote] = calls.filter((c) => typeof c === 'object')
+    expect(customer).toMatchObject({ name: 'Ben Dube', email: 'ben@mail.co.za' })
+    expect(quote).toMatchObject({ customerId: 20, customerName: 'Ben Dube' })
+  })
+
   it('opens the full menu from the mobile menu button', async () => {
     mockApi()
     renderApp()

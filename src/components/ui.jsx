@@ -37,6 +37,23 @@ export function Field({ label, hint, error, children }) {
     </div>
   )
 }
+export function Spinner({ label }) {
+  return (
+    <output className="loading">
+      <span className="spinner" aria-hidden="true" />
+      {label}
+    </output>
+  )
+}
+/** A button that shows a spinner and cannot be pressed again while its action is running. */
+export function BusyButton({ busy, busyText, className = 'btn', disabled, children, ...props }) {
+  return (
+    <button {...props} className={className} disabled={busy || disabled} aria-busy={busy}>
+      {busy && <span className="spinner" aria-hidden="true" />}
+      {busy ? busyText : children}
+    </button>
+  )
+}
 export function EmptyState({ title, text, action }) {
   return (
     <div className="empty">

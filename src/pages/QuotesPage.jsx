@@ -1,9 +1,10 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useDispatch, useSelector } from 'react-redux'
 
 import DocumentView from '@/components/DocumentView'
-import { EmptyState, Field, PeriodChips } from '@/components/ui'
+import { BusyButton, EmptyState, Field, PeriodChips, Spinner } from '@/components/ui'
 import usePermissions from '@/hooks/usePermissions'
+import { findByEmail } from '@/lib/customers'
 import {
   balanceOf,
   displayStatus,
@@ -15,6 +16,8 @@ import {
 } from '@/lib/documents'
 import { money, shortDate, todayIso, uid } from '@/lib/format'
 import { navigate } from '@/lib/router'
+import { saveCustomer } from '@/store/slices/customerSlice'
+import { fetchProducts } from '@/store/slices/productSlice'
 import {
   convertQuoteToInvoice,
   convertQuoteToSale,
@@ -160,7 +163,15 @@ function NewQuote({ docType = 'Quote' }) {
   const noun = isInvoice ? 'invoice' : 'quote'
   const dispatch = useDispatch()
   const customers = useSelector((s) => s.customers.items)
+  const customerStatus = useSelector((s) => s.customers.status)
+  const products = useSelector((s) => s.products.items)
   const business = useSelector((s) => s.settings.business)
+  const productList = useSelector((s) => s.settings.productList)
+  const { can } = usePermissions()
+  const useProducts = productList && can('products')
+  const [loadingProducts, setLoadingProducts] = useState(false)
+  const [details, setDetails] = useState({ phone: '', email: '', address: '' })
+  const [busy, setBusy] = useState(null) // which button's action is running
   const [customer, setCustomer] = useState('')
   const [lines, setLines] = useState([{ description: '', qty: '1', price: '' }])
   const [validUntil, setValidUntil] = useState('')
@@ -172,11 +183,24 @@ function NewQuote({ docType = 'Quote' }) {
   const lineTotal = (l) => (Number(l.qty) || 0) * (Number(l.price) || 0)
   const total = filled.reduce((n, l) => n + lineTotal(l), 0)
   const match = customers.find((c) => c.name.toLowerCase() === customer.trim().toLowerCase())
+  // Anyone not on the list yet is added to Customers when the document is saved.
+  const isNewCustomer =
+    Boolean(customer.trim()) && !match && customerStatus === 'ready' && can('customers', 'add')
+  const emailOwner = isNewCustomer ? findByEmail(customers, details.email) : undefined
+  const patchDetails = (p) => setDetails((d) => ({ ...d, ...p }))
+
+  // Fetch the latest products and prices to pick from.
+  useEffect(() => {
+    if (!useProducts) return
+    setLoadingProducts(true)
+    dispatch(fetchProducts()).finally(() => setLoadingProducts(false))
+  }, [useProducts, dispatch])
 
   const build = (status, type = docType) => {
     const next = {}
     if (!customer.trim()) next.customer = 'Enter a customer name.'
     if (!filled.some((l) => Number(l.price) > 0)) next.lines = 'Add at least one line with a price.'
+    if (emailOwner) next.email = `${emailOwner.name} already uses this email address.`
     setErrors(next)
     if (Object.keys(next).length) return null
     return {
@@ -202,11 +226,42 @@ function NewQuote({ docType = 'Quote' }) {
     const q = build(status, type)
     if (!q) return null
     try {
+      if (isNewCustomer) {
+        const added = await dispatch(
+          saveCustomer({
+            item: {
+              id: uid(),
+              name: q.customerName,
+              phone: details.phone.trim(),
+              email: details.email.trim(),
+              address: details.address.trim(),
+            },
+            message: 'Customer added',
+          }),
+        ).unwrap()
+        q.customerId = added.id
+      }
       return await dispatch(saveQuote({ item: q, message })).unwrap()
     } catch {
       return null // the error toast is shown by the ui slice
     }
   }
+
+  /** Runs one button's action, showing its spinner and blocking the others until it ends. */
+  const run = async (name, action) => {
+    if (busy) return
+    setBusy(name)
+    try {
+      await action()
+    } finally {
+      setBusy(null)
+    }
+  }
+  const saveAndOpen = (name, status, message, path) =>
+    run(name, async () => {
+      const q = await save(status, message)
+      if (q) navigate(path(q))
+    })
 
   const convertToSale = async () => {
     const saved = await save('Sent', 'Quote saved')
@@ -236,8 +291,11 @@ function NewQuote({ docType = 'Quote' }) {
         noValidate
         onSubmit={(e) => {
           e.preventDefault()
-          save(isInvoice ? 'Unpaid' : 'Draft', isInvoice ? 'Invoice saved' : 'Quote saved').then(
-            (q) => q && navigate(isInvoice ? `/quotes?open=${q.id}` : '/quotes'),
+          saveAndOpen(
+            'save',
+            isInvoice ? 'Unpaid' : 'Draft',
+            isInvoice ? 'Invoice saved' : 'Quote saved',
+            (q) => (isInvoice ? `/quotes?open=${q.id}` : '/quotes'),
           )
         }}
       >
@@ -266,17 +324,79 @@ function NewQuote({ docType = 'Quote' }) {
             {[match.phone, match.email].filter(Boolean).join(' · ')}
           </p>
         )}
+        {isNewCustomer && (
+          <>
+            <p className="hint" style={{ marginTop: -8, marginBottom: 12 }}>
+              New customer – they will be added to Customers when you save.
+            </p>
+            <div className="grid-2">
+              <Field label="Phone number (optional)">
+                {(id) => (
+                  <input
+                    id={id}
+                    className="input"
+                    type="tel"
+                    value={details.phone}
+                    onChange={(e) => patchDetails({ phone: e.target.value })}
+                  />
+                )}
+              </Field>
+              <Field
+                label="Email address (optional)"
+                error={emailOwner && `${emailOwner.name} already uses this email address.`}
+              >
+                {(id) => (
+                  <input
+                    id={id}
+                    className="input"
+                    type="email"
+                    value={details.email}
+                    onChange={(e) => patchDetails({ email: e.target.value })}
+                  />
+                )}
+              </Field>
+            </div>
+            {emailOwner && (
+              <button
+                type="button"
+                className="btn btn-link"
+                style={{ marginTop: -8, marginBottom: 8 }}
+                onClick={() => setCustomer(emailOwner.name)}
+              >
+                Use {emailOwner.name} instead
+              </button>
+            )}
+            <Field label="Address (optional)">
+              {(id) => (
+                <input
+                  id={id}
+                  className="input"
+                  value={details.address}
+                  onChange={(e) => patchDetails({ address: e.target.value })}
+                />
+              )}
+            </Field>
+          </>
+        )}
 
         <div className="field">
           <span className="label">Items (type freely or pick a product)</span>
+          {loadingProducts && products.length === 0 && <Spinner label="Loading products…" />}
           {lines.map((l, i) => (
             <div className="items-line" key={i}>
               <input
                 className="input"
                 aria-label={`Line ${i + 1} description`}
-                placeholder="Description"
+                placeholder={useProducts ? 'Type or pick a product…' : 'Description'}
+                list={useProducts ? 'quote-products' : undefined}
                 value={l.description}
-                onChange={(e) => setLine(i, { description: e.target.value })}
+                onChange={(e) => {
+                  const p = useProducts && products.find((x) => x.name === e.target.value)
+                  setLine(i, {
+                    description: e.target.value,
+                    ...(p?.price != null ? { price: String(p.price) } : {}),
+                  })
+                }}
               />
               <input
                 className="input"
@@ -310,6 +430,15 @@ function NewQuote({ docType = 'Quote' }) {
               )}
             </div>
           ))}
+          {useProducts && (
+            <datalist id="quote-products">
+              {products.map((p) => (
+                <option key={p.id} value={p.name}>
+                  {p.name}
+                </option>
+              ))}
+            </datalist>
+          )}
           {errors.lines && (
             <span className="error" role="alert">
               {errors.lines}
@@ -349,31 +478,40 @@ function NewQuote({ docType = 'Quote' }) {
           </Field>
         </div>
         <div className="row" style={{ flexWrap: 'wrap' }}>
-          <button className="btn" type="submit">
+          <BusyButton type="submit" busy={busy === 'save'} busyText="Saving…" disabled={!!busy}>
             Save {noun}
-          </button>
+          </BusyButton>
           {isInvoice && (
-            <button
+            <BusyButton
               className="btn btn-ghost"
               type="button"
+              busy={busy === 'draft'}
+              busyText="Saving…"
+              disabled={!!busy}
               onClick={() =>
-                save('Draft', 'Invoice saved as draft').then((q) => q && navigate('/quotes'))
+                saveAndOpen('draft', 'Draft', 'Invoice saved as draft', () => '/quotes')
               }
             >
               Save as draft
-            </button>
+            </BusyButton>
           )}
-          <button
+          <BusyButton
             className="btn btn-ghost"
             type="button"
+            busy={busy === 'sent'}
+            busyText="Saving…"
+            disabled={!!busy}
             onClick={() =>
-              save('Sent', `${isInvoice ? 'Invoice' : 'Quote'} saved and marked as sent`).then(
-                (q) => q && navigate('/quotes'),
+              saveAndOpen(
+                'sent',
+                'Sent',
+                `${isInvoice ? 'Invoice' : 'Quote'} saved and marked as sent`,
+                () => '/quotes',
               )
             }
           >
             Mark as sent
-          </button>
+          </BusyButton>
           <button className="btn btn-link" type="button" onClick={() => window.print()}>
             Download PDF
           </button>
@@ -428,12 +566,26 @@ function NewQuote({ docType = 'Quote' }) {
         </div>
         {!isInvoice && (
           <>
-            <button className="btn btn-green btn-block" type="button" onClick={convertToSale}>
+            <BusyButton
+              className="btn btn-green btn-block"
+              type="button"
+              busy={busy === 'sale'}
+              busyText="Converting…"
+              disabled={!!busy}
+              onClick={() => run('sale', convertToSale)}
+            >
               Convert to sale
-            </button>
-            <button className="btn btn-ghost btn-block" type="button" onClick={convertToInvoice}>
+            </BusyButton>
+            <BusyButton
+              className="btn btn-ghost btn-block"
+              type="button"
+              busy={busy === 'invoice'}
+              busyText="Converting…"
+              disabled={!!busy}
+              onClick={() => run('invoice', convertToInvoice)}
+            >
               Convert to invoice
-            </button>
+            </BusyButton>
           </>
         )}
       </aside>

@@ -1,18 +1,30 @@
 import { useDispatch, useSelector } from 'react-redux'
 import usePermissions from '@/hooks/usePermissions'
-import { removeCustomer, saveCustomer } from '@/store/slices/customerSlice'
+import { fetchCustomers, removeCustomer, saveCustomer } from '@/store/slices/customerSlice'
 import { useState } from 'react'
-import { EmptyState, Field } from '@/components/ui'
+import { BusyButton, EmptyState, Field, Spinner } from '@/components/ui'
+import { findByEmail } from '@/lib/customers'
 import { initials, money, shortDate, uid } from '@/lib/format'
 const blank = () => ({ id: uid(), name: '' })
 export default function CustomersPage() {
   const dispatch = useDispatch()
   const { can } = usePermissions()
   const customers = useSelector((s) => s.customers.items)
+  const status = useSelector((s) => s.customers.status)
   const sales = useSelector((s) => s.sales.items)
   const [query, setQuery] = useState('')
   const [editing, setEditing] = useState(null)
   const [nameError, setNameError] = useState('')
+  const [emailError, setEmailError] = useState('')
+  const [busy, setBusy] = useState(null) // 'save' | 'delete' while the server is working
+  const loading = status === 'idle' || status === 'loading'
+  /** Opens a customer (or closes the form) without carrying over the last one's errors. */
+  const open = (customer) => {
+    if (busy) return
+    setEditing(customer)
+    setNameError('')
+    setEmailError('')
+  }
   const q = query.trim().toLowerCase()
   const list = customers.filter((c) =>
     [c.name, c.phone, c.email].some((v) => v?.toLowerCase().includes(q)),
@@ -21,20 +33,22 @@ export default function CustomersPage() {
   const patch = (p) => setEditing((c) => (c ? { ...c, ...p } : c))
   const submit = (e) => {
     e.preventDefault()
-    if (!editing) return
-    if (!editing.name.trim()) {
-      setNameError('Customer name is required.')
-      return
-    }
-    dispatch(
-      saveCustomer({ item: { ...editing, name: editing.name.trim() }, message: 'Customer saved' }),
-    )
+    if (!editing || busy) return
+    const name = editing.name.trim()
+    const email = editing.email?.trim() ?? ''
+    // An unchanged email is not re-checked, so older records that share one can still be edited.
+    const saved = customers.find((c) => c.id === editing.id)
+    const changed = email.toLowerCase() !== (saved?.email?.trim().toLowerCase() ?? '')
+    const owner = changed ? findByEmail(customers, email, editing.id) : undefined
+    setNameError(name ? '' : 'Customer name is required.')
+    setEmailError(owner ? `${owner.name} already uses this email address.` : '')
+    if (!name || owner) return
+    setBusy('save')
+    dispatch(saveCustomer({ item: { ...editing, name, email }, message: 'Customer saved' }))
       .unwrap()
-      .then(() => {
-        setEditing(null)
-        setNameError('')
-      })
+      .then(() => setEditing(null))
       .catch(() => {}) // the error toast is shown by the ui slice
+      .finally(() => setBusy(null))
   }
 
   const isExisting = editing ? customers.some((c) => c.id === editing.id) : false
@@ -42,10 +56,12 @@ export default function CustomersPage() {
 
   const remove = () => {
     if (!window.confirm(`Delete ${editing.name}? Their past sales are kept.`)) return
+    setBusy('delete')
     dispatch(removeCustomer({ id: editing.id, message: 'Customer deleted' }))
       .unwrap()
       .then(() => setEditing(null))
       .catch(() => {})
+      .finally(() => setBusy(null))
   }
   return (
     <div className="two-col">
@@ -60,19 +76,31 @@ export default function CustomersPage() {
             onChange={(e) => setQuery(e.target.value)}
           />
           {can('customers', 'add') && (
-            <button className="btn" onClick={() => setEditing(blank())}>
+            <button className="btn" onClick={() => open(blank())}>
               + Add customer
             </button>
           )}
         </div>
 
-        {customers.length === 0 ? (
+        {customers.length === 0 && loading ? (
+          <Spinner label="Loading customers…" />
+        ) : customers.length === 0 && status === 'failed' ? (
+          <EmptyState
+            title="Customers could not be loaded"
+            text="Check your connection and try again."
+            action={
+              <button className="btn" onClick={() => dispatch(fetchCustomers())}>
+                Try again
+              </button>
+            }
+          />
+        ) : customers.length === 0 ? (
           <EmptyState
             title="No customers yet"
             text="Save customer details once and reuse them on every sale and quote."
             action={
               can('customers', 'add') && (
-                <button className="btn" onClick={() => setEditing(blank())}>
+                <button className="btn" onClick={() => open(blank())}>
                   + Add your first customer
                 </button>
               )
@@ -99,8 +127,8 @@ export default function CustomersPage() {
                     data-selectable="true"
                     aria-selected={editing?.id === c.id}
                     tabIndex={0}
-                    onClick={() => setEditing(c)}
-                    onKeyDown={(e) => e.key === 'Enter' && setEditing(c)}
+                    onClick={() => open(c)}
+                    onKeyDown={(e) => e.key === 'Enter' && open(c)}
                   >
                     <td className="strong">
                       <span className="avatar-sm" aria-hidden="true">
@@ -144,14 +172,21 @@ export default function CustomersPage() {
                 />
               )}
             </Field>
-            <Field label="Email address (optional)" hint="Used to send quotes and invoices.">
+            <Field
+              label="Email address (optional)"
+              hint="Used to send quotes and invoices."
+              error={emailError}
+            >
               {(id) => (
                 <input
                   id={id}
                   className="input"
                   type="email"
                   value={editing.email ?? ''}
-                  onChange={(e) => patch({ email: e.target.value })}
+                  onChange={(e) => {
+                    patch({ email: e.target.value })
+                    setEmailError('')
+                  }}
                 />
               )}
             </Field>
@@ -177,22 +212,35 @@ export default function CustomersPage() {
             </Field>
             <div className="row">
               {canSave && (
-                <button className="btn" type="submit">
+                <BusyButton
+                  type="submit"
+                  busy={busy === 'save'}
+                  busyText="Saving…"
+                  disabled={Boolean(busy)}
+                >
                   Save customer
-                </button>
+                </BusyButton>
               )}
-              <button className="btn btn-link" type="button" onClick={() => setEditing(null)}>
+              <button
+                className="btn btn-link"
+                type="button"
+                disabled={Boolean(busy)}
+                onClick={() => open(null)}
+              >
                 {canSave ? 'Cancel' : 'Close'}
               </button>
               {isExisting && can('customers', 'delete') && (
-                <button
+                <BusyButton
                   className="btn btn-link"
                   type="button"
                   style={{ color: 'var(--red)' }}
+                  busy={busy === 'delete'}
+                  busyText="Deleting…"
+                  disabled={Boolean(busy)}
                   onClick={remove}
                 >
                   Delete
-                </button>
+                </BusyButton>
               )}
             </div>
           </form>
