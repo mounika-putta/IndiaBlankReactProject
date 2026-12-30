@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useDispatch, useSelector } from 'react-redux'
 
+import BusinessMark from '@/components/BusinessMark'
 import { Field } from '@/components/ui'
 import usePermissions from '@/hooks/usePermissions'
 import { balanceOf, displayStatus, docNumber, STATUS_TONE } from '@/lib/documents'
@@ -53,9 +54,7 @@ export default function DocumentView({ doc, view = doc.type, onClose }) {
 
         <div className="doc-preview print-area">
           <div className="head">
-            <span className="logo-mark" style={{ background: 'var(--primary)', color: '#fff' }}>
-              {(business.name || 'B')[0].toUpperCase()}
-            </span>
+            <BusinessMark business={business} />
             <div>
               <strong>{business.name || 'Your business'}</strong>
               <small>{isReceipt ? 'RECEIPT' : view.toUpperCase()}</small>

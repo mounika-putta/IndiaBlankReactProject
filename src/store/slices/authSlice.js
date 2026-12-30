@@ -9,18 +9,7 @@ export const loginUser = createAsyncThunk(
     try {
       return await authService.login(credentials)
     } catch (e) {
-      return rejectWithValue(e.message)
-    }
-  },
-)
-
-export const registerUser = createAsyncThunk(
-  'auth/register',
-  async (details, { rejectWithValue }) => {
-    try {
-      return await authService.register(details)
-    } catch (e) {
-      return rejectWithValue(e.message)
+      return rejectWithValue({ message: e.message, code: e.code })
     }
   },
 )
@@ -33,7 +22,12 @@ export const logoutUser = createAsyncThunk('auth/logout', () => authService.logo
 const authSlice = createSlice({
   name: 'auth',
   // A signed-in user is restored from the previous visit (the token is validated by refreshSession).
-  initialState: { user: session.token() ? session.user() : null, status: 'idle', error: null },
+  initialState: {
+    user: session.token() ? session.user() : null,
+    status: 'idle',
+    error: null,
+    errorCode: null,
+  },
   reducers: {
     /** The API rejected our token (expired or revoked). */
     sessionExpired: (s) => {
@@ -42,6 +36,7 @@ const authSlice = createSlice({
     },
     clearAuthError: (s) => {
       s.error = null
+      s.errorCode = null
     },
   },
   extraReducers: (builder) => {
@@ -49,6 +44,7 @@ const authSlice = createSlice({
       .addCase(loginUser.pending, (s) => {
         s.status = 'loading'
         s.error = null
+        s.errorCode = null
       })
       .addCase(loginUser.fulfilled, (s, a) => {
         s.status = 'idle'
@@ -56,19 +52,8 @@ const authSlice = createSlice({
       })
       .addCase(loginUser.rejected, (s, a) => {
         s.status = 'idle'
-        s.error = a.payload ?? 'Could not sign in.'
-      })
-      .addCase(registerUser.pending, (s) => {
-        s.status = 'loading'
-        s.error = null
-      })
-      .addCase(registerUser.fulfilled, (s, a) => {
-        s.status = 'idle'
-        s.user = a.payload
-      })
-      .addCase(registerUser.rejected, (s, a) => {
-        s.status = 'idle'
-        s.error = a.payload ?? 'Could not create your account.'
+        s.error = a.payload?.message ?? 'Could not sign in.'
+        s.errorCode = a.payload?.code ?? null
       })
       .addCase(refreshSession.fulfilled, (s, a) => {
         s.user = a.payload

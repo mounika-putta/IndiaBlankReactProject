@@ -112,12 +112,34 @@ function mockApi({ login = owner } = {}) {
       const json = (body, status = 200) => new Response(JSON.stringify(body), { status })
 
       if (path === '/auth/login' && method === 'POST') {
-        const { password } = JSON.parse(init.body)
+        const { contact, password } = JSON.parse(init.body)
+        if (contact.startsWith('pending'))
+          return json(
+            { title: 'Please verify your email address first.', code: 'activation_required' },
+            403,
+          )
         return password === 'wrongpass'
           ? json({ title: 'That email/mobile number or password is not right.', status: 401 }, 401)
           : json(login)
       }
+      if (path === '/auth/register')
+        return json({ email: 'thandi@email.co.za', emailSent: true, message: 'Account created.' })
+      if (path === '/auth/activate')
+        return json(
+          {
+            title: 'Your activation link has expired. Please request a new activation link.',
+            code: 'activation_expired',
+          },
+          410,
+        )
       if (path === '/auth/me') return json(login.user)
+      if (path === '/auth/forgot-password')
+        return json({ message: 'If an account matches those details, we have emailed a link.' })
+      if (path === '/auth/verify-reset-token')
+        return JSON.parse(init.body).token === 'good'
+          ? json({ message: 'This link is valid.' })
+          : json({ title: 'Your password reset link has expired.', code: 'reset_expired' }, 410)
+      if (path === '/auth/reset-password') return json({ message: 'Your password has been reset.' })
       if (path === '/settings')
         return json({
           productList: true,
@@ -130,13 +152,22 @@ function mockApi({ login = owner } = {}) {
       if (path === '/roles' && method === 'GET') return json(ROLES)
       if (path === '/users' && method === 'GET')
         return json([
-          { id: 1, name: 'Thandi', contact: 'thandi@email.co.za', roleId: 1, role: 'Owner', isActive: true, restrictedScreens: [] },
+          {
+            id: 1,
+            name: 'Thandi',
+            contact: 'thandi@email.co.za',
+            roleId: 1,
+            role: 'Owner',
+            isActive: true,
+            restrictedScreens: [],
+          },
         ])
       if (path === '/users' && method === 'POST')
         return json({ ...JSON.parse(init.body), id: 20, role: 'Cashier', password: undefined })
       if (path === '/roles' && method === 'POST')
         return json({ ...JSON.parse(init.body), id: 9, people: 0, locked: false })
-      if (path.startsWith('/roles/') && method === 'DELETE') return new Response(null, { status: 204 })
+      if (path.startsWith('/roles/') && method === 'DELETE')
+        return new Response(null, { status: 204 })
       if (path === '/quotes/7/payments' && method === 'POST') {
         const { amount } = JSON.parse(init.body)
         const paid = DOCS[0].amountPaid + amount
@@ -201,13 +232,76 @@ describe('App', () => {
     expect(screen.getByRole('heading', { name: 'Welcome back' })).toBeInTheDocument()
   })
 
-  it('validates the registration form (three fields only)', () => {
+  it('requires only name, contact and password to register', () => {
     mockApi()
     window.location.hash = '#/register'
     renderApp()
     fireEvent.click(screen.getByRole('button', { name: 'Create account' }))
-    expect(screen.getByText('Please tell us your name.')).toBeInTheDocument()
-    expect(screen.getByText('Use at least 8 characters.')).toBeInTheDocument()
+    expect(screen.getByText('Please enter your full name.')).toBeInTheDocument()
+    expect(
+      screen.getByText('Please enter your email address or mobile number.'),
+    ).toBeInTheDocument()
+    expect(screen.getByText('Please enter a password.')).toBeInTheDocument()
+    expect(screen.getByText('Please confirm your password.')).toBeInTheDocument()
+    expect(screen.getAllByRole('alert')).toHaveLength(4)
+    for (const label of [/Business/, /VAT number/, /registration number/])
+      expect(screen.queryByLabelText(label)).not.toBeInTheDocument()
+  })
+
+  it('rejects badly formatted values and asks a mobile registrant for an email', () => {
+    const calls = mockApi()
+    window.location.hash = '#/register'
+    renderApp()
+    const type = (label, value) =>
+      fireEvent.change(screen.getByLabelText(label), { target: { value } })
+    type('Full name', 'Thandi')
+    type('Email address or mobile number', '082 123 4567')
+    type('Password', 'password')
+    fireEvent.click(screen.getByRole('button', { name: 'Create account' }))
+    expect(screen.getByLabelText('Email address for activation')).toBeInTheDocument()
+    expect(
+      screen.getByText('Please enter an email address so we can send your activation link.'),
+    ).toBeInTheDocument()
+    expect(screen.getByText(/upper-case letter/)).toBeInTheDocument()
+    expect(calls).not.toContain('POST /auth/register')
+  })
+
+  it('registers without signing in and asks the user to check their email', async () => {
+    mockApi()
+    window.location.hash = '#/register'
+    renderApp()
+    const type = (label, value) =>
+      fireEvent.change(screen.getByLabelText(label), { target: { value } })
+    type('Full name', 'Thandi Mokoena')
+    type('Email address or mobile number', 'thandi@email.co.za')
+    type('Password', 'Str0ng!pass')
+    type('Confirm password', 'Str0ng!pasS')
+    fireEvent.click(screen.getByRole('button', { name: 'Create account' }))
+    expect(screen.getByText('The passwords do not match.')).toBeInTheDocument()
+    type('Confirm password', 'Str0ng!pass')
+    fireEvent.click(screen.getByRole('button', { name: 'Create account' }))
+    expect(await screen.findByRole('heading', { name: 'Check your email' })).toBeInTheDocument()
+    expect(localStorage.getItem('smme.token')).toBeNull()
+  })
+
+  it('shows the expiry message and a resend option for an old activation link', async () => {
+    mockApi()
+    window.location.hash = '#/activate?token=old'
+    renderApp()
+    expect(
+      await screen.findByText(
+        'Your activation link has expired. Please request a new activation link.',
+      ),
+    ).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Resend activation email' })).toBeInTheDocument()
+  })
+
+  it('offers to resend the email when an inactive account signs in', async () => {
+    mockApi()
+    renderApp()
+    signIn('pending@email.co.za')
+    expect(await screen.findByText('Please verify your email address first.')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Resend activation email' })).toBeInTheDocument()
   })
 
   it('shows the API error when the password is wrong', async () => {
@@ -223,6 +317,8 @@ describe('App', () => {
     const calls = mockApi()
     renderApp()
     signIn()
+    expect(await screen.findByRole('heading', { name: /get you started/ })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Go to dashboard →' }))
     expect(await screen.findByRole('heading', { name: 'Dashboard' })).toBeInTheDocument()
     const nav = screen.getByRole('navigation', { name: 'Main' })
     fireEvent.click(within(nav).getByRole('link', { name: /Sales/ }))
@@ -235,6 +331,7 @@ describe('App', () => {
     const calls = mockApi({ login: cashier })
     renderApp()
     signIn('cashier@shop.co.za')
+    fireEvent.click(await screen.findByRole('button', { name: 'Go to dashboard →' }))
     await screen.findByRole('heading', { name: 'Dashboard' })
     const nav = screen.getByRole('navigation', { name: 'Main' })
     expect(within(nav).getByRole('link', { name: /Customers/ })).toBeInTheDocument()
@@ -249,6 +346,7 @@ describe('App', () => {
     const calls = mockApi()
     renderApp()
     signIn()
+    fireEvent.click(await screen.findByRole('button', { name: 'Go to dashboard →' }))
     await screen.findByRole('heading', { name: 'Dashboard' })
     const nav = screen.getByRole('navigation', { name: 'Main' })
     fireEvent.click(within(nav).getByRole('link', { name: /Quotes & Invoices/ }))
@@ -271,6 +369,7 @@ describe('App', () => {
     const calls = mockApi()
     renderApp()
     signIn()
+    fireEvent.click(await screen.findByRole('button', { name: 'Go to dashboard →' }))
     await screen.findByRole('heading', { name: 'Dashboard' })
     const nav = screen.getByRole('navigation', { name: 'Main' })
     fireEvent.click(within(nav).getByRole('link', { name: /Expenses/ }))
@@ -303,6 +402,7 @@ describe('App', () => {
     const calls = mockApi()
     renderApp()
     signIn()
+    fireEvent.click(await screen.findByRole('button', { name: 'Go to dashboard →' }))
     await screen.findByRole('heading', { name: 'Dashboard' })
     const nav = screen.getByRole('navigation', { name: 'Main' })
     fireEvent.click(within(nav).getByRole('link', { name: /Products/ }))
@@ -374,6 +474,7 @@ describe('App', () => {
     mockApi()
     renderApp()
     signIn()
+    fireEvent.click(await screen.findByRole('button', { name: 'Go to dashboard →' }))
     await screen.findByRole('heading', { name: 'Dashboard' })
     fireEvent.click(screen.getByRole('button', { name: 'Open menu' }))
     const menu = screen.getByRole('navigation', { name: 'Menu' })
@@ -381,10 +482,78 @@ describe('App', () => {
     expect(within(menu).getByRole('link', { name: /Team & Roles/ })).toBeInTheDocument()
   })
 
+  it('asks for a reset link without saying whether the account exists', async () => {
+    window.location.hash = '#/forgot'
+    const calls = mockApi()
+    renderApp()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Send reset link' }))
+    expect(
+      screen.getByText('Please enter your email address or mobile number.'),
+    ).toBeInTheDocument()
+    expect(calls).not.toContain('POST /auth/forgot-password')
+
+    fireEvent.change(screen.getByLabelText(/Email or mobile number/), {
+      target: { value: '082 123 4567' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Send reset link' }))
+    expect(await screen.findByText(/If an account matches those details/)).toBeInTheDocument()
+  })
+
+  it('checks the reset link and both passwords before resetting', async () => {
+    window.location.hash = '#/reset?token=good'
+    const calls = mockApi()
+    renderApp()
+
+    const type = (label, value) =>
+      fireEvent.change(screen.getByLabelText(label), { target: { value } })
+    await screen.findByRole('heading', { name: 'Choose a new password' })
+    type(/^New password/, 'N3w!passw0rd')
+    type(/^Confirm new password/, 'N3w!passw0rD')
+    fireEvent.click(screen.getByRole('button', { name: 'Reset password' }))
+    expect(screen.getByText('The passwords do not match.')).toBeInTheDocument()
+    expect(calls).not.toContain('POST /auth/reset-password')
+
+    type(/^Confirm new password/, 'N3w!passw0rd')
+    fireEvent.click(screen.getByRole('button', { name: 'Reset password' }))
+    expect(await screen.findByText('Your password has been reset.')).toBeInTheDocument()
+  })
+
+  it('shows no password fields for an expired reset link', async () => {
+    window.location.hash = '#/reset?token=old'
+    mockApi()
+    renderApp()
+
+    expect(await screen.findByText('Your password reset link has expired.')).toBeInTheDocument()
+    expect(screen.queryByLabelText(/^New password/)).not.toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Request a new link' })).toBeInTheDocument()
+  })
+
+  it('validates each change-password field', async () => {
+    mockApi()
+    renderApp()
+    signIn()
+    fireEvent.click(await screen.findByRole('button', { name: 'Go to dashboard →' }))
+    await screen.findByRole('heading', { name: 'Dashboard' })
+    window.location.hash = '#/settings'
+    await screen.findByRole('heading', { name: 'Change password' })
+
+    const submit = () => fireEvent.click(screen.getByRole('button', { name: 'Change password' }))
+    submit()
+    expect(screen.getByText('Enter your current password.')).toBeInTheDocument()
+    expect(screen.getByText('Please enter a password.')).toBeInTheDocument()
+    expect(screen.getByText('Please confirm your password.')).toBeInTheDocument()
+
+    fireEvent.change(screen.getByLabelText(/^New password/), { target: { value: 'weakpass' } })
+    submit()
+    expect(screen.getByText(/upper-case letter, a lower-case letter/)).toBeInTheDocument()
+  })
+
   it('shows Role Management to the Owner only and supports add, view, edit and delete', async () => {
     const calls = mockApi()
     renderApp()
     signIn()
+    fireEvent.click(await screen.findByRole('button', { name: 'Go to dashboard →' }))
     await screen.findByRole('heading', { name: 'Dashboard' })
     const nav = screen.getByRole('navigation', { name: 'Main' })
     fireEvent.click(within(nav).getByRole('button', { name: /User Management/ }))
@@ -418,6 +587,7 @@ describe('App', () => {
     mockApi({ login: cashier })
     renderApp()
     signIn('cashier@shop.co.za')
+    fireEvent.click(await screen.findByRole('button', { name: 'Go to dashboard →' }))
     await screen.findByRole('heading', { name: 'Dashboard' })
     const nav = screen.getByRole('navigation', { name: 'Main' })
     expect(within(nav).queryByRole('button', { name: /User Management/ })).toBeNull()
@@ -427,6 +597,7 @@ describe('App', () => {
     const calls = mockApi()
     renderApp()
     signIn()
+    fireEvent.click(await screen.findByRole('button', { name: 'Go to dashboard →' }))
     await screen.findByRole('heading', { name: 'Dashboard' })
     const nav = screen.getByRole('navigation', { name: 'Main' })
     fireEvent.click(within(nav).getByRole('button', { name: /User Management/ }))
@@ -453,6 +624,7 @@ describe('App', () => {
     const calls = mockApi()
     renderApp()
     signIn()
+    fireEvent.click(await screen.findByRole('button', { name: 'Go to dashboard →' }))
     await screen.findByRole('heading', { name: 'Dashboard' })
     const mainNav = within(screen.getByRole('navigation', { name: 'Main' }))
     fireEvent.click(mainNav.getByRole('button', { name: /User Management/ }))
@@ -472,6 +644,7 @@ describe('App', () => {
     mockApi({ login: cashier })
     renderApp()
     signIn('cashier@shop.co.za')
+    fireEvent.click(await screen.findByRole('button', { name: 'Go to dashboard →' }))
     await screen.findByRole('heading', { name: 'Dashboard' })
     const nav = screen.getByRole('navigation', { name: 'Main' })
     expect(within(nav).queryByRole('button', { name: /User Management/ })).toBeNull()
@@ -481,6 +654,7 @@ describe('App', () => {
     mockApi()
     renderApp()
     signIn()
+    fireEvent.click(await screen.findByRole('button', { name: 'Go to dashboard →' }))
     await screen.findByRole('heading', { name: 'Dashboard' })
     const nav = within(screen.getByRole('navigation', { name: 'Main' }))
     const group = nav.getByRole('button', { name: /User Management/ })

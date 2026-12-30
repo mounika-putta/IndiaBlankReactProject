@@ -22,15 +22,24 @@ export function ChipGroup({ label, options, value, onChange }) {
     </fieldset>
   )
 }
-export function Field({ label, hint, error, children }) {
+export function Field({ label, hint, error, required, optional, children }) {
   const id = useId()
+  const errorId = `${id}-error`
   return (
     <div className="field">
-      <label htmlFor={id}>{label}</label>
-      {children(id)}
+      <div className="field-label">
+        <label htmlFor={id}>{label}</label>
+        {required && (
+          <span className="req" aria-hidden="true">
+            *
+          </span>
+        )}
+        {optional && <span className="optional">Optional</span>}
+      </div>
+      {children(id, error ? { 'aria-invalid': true, 'aria-describedby': errorId } : {})}
       {hint && !error && <span className="hint">{hint}</span>}
       {error && (
-        <span className="error" role="alert">
+        <span className="error" role="alert" id={errorId}>
           {error}
         </span>
       )}

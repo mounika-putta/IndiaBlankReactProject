@@ -1,27 +1,24 @@
 import { useDispatch, useSelector } from 'react-redux'
-import { loginUser } from '@/store/slices/authSlice'
-import { navigate } from '@/lib/router'
-import { useState } from 'react'
+import { clearAuthError, loginUser } from '@/store/slices/authSlice'
+import { useEffect, useState } from 'react'
 import AuthLayout from '@/components/AuthLayout'
 import PasswordInput from '@/components/PasswordInput'
+import ResendActivation from '@/components/ResendActivation'
 import { Field } from '@/components/ui'
 export default function LoginPage() {
   const dispatch = useDispatch()
-  const { status, error } = useSelector((s) => s.auth)
+  const { status, error, errorCode } = useSelector((s) => s.auth)
   const [contact, setContact] = useState('')
   const [password, setPassword] = useState('')
   const [errors, setErrors] = useState({})
+  useEffect(() => () => void dispatch(clearAuthError()), [dispatch])
   const submit = (e) => {
     e.preventDefault()
     const next = {}
     if (!contact.trim()) next.contact = 'Enter your email or mobile number.'
     if (!password) next.password = 'Enter your password.'
     setErrors(next)
-    if (Object.keys(next).length === 0)
-      dispatch(loginUser({ contact: contact.trim(), password }))
-        .unwrap()
-        .then(() => navigate('/dashboard'))
-        .catch(() => {})
+    if (Object.keys(next).length === 0) dispatch(loginUser({ contact: contact.trim(), password }))
   }
   return (
     <AuthLayout footnote="Your business data stays private to your workspace.">
@@ -29,7 +26,7 @@ export default function LoginPage() {
       <p className="sub">Sign in to your workspace.</p>
       <form onSubmit={submit} noValidate>
         {error && (
-          <p className="error" role="alert" style={{ marginBottom: 12 }}>
+          <p className="notice notice-error" role="alert">
             {error}
           </p>
         )}
@@ -58,6 +55,7 @@ export default function LoginPage() {
           Sign in
         </button>
       </form>
+      {errorCode === 'activation_required' && <ResendActivation contact={contact.trim()} />}
       <p className="center">
         <a className="btn-link btn" href="#/forgot">
           Forgot password?

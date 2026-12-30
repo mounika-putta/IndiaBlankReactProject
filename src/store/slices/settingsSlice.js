@@ -9,7 +9,7 @@ const defaults = {
   stockDeductWhen: 'Saved',
   blockInsufficientStock: false,
   quotesModule: true,
-  business: { name: '', type: '', address: '', regNumber: '', vat: '' },
+  business: { name: '', type: '', address: '', regNumber: '', vat: '', logo: '' },
 }
 
 export const fetchSettings = createAsyncThunk('settings/fetch', () => settingsService.get())
@@ -17,17 +17,23 @@ export const fetchSettings = createAsyncThunk('settings/fetch', () => settingsSe
 /** Saves module switches (BR-17) and the optional business profile (BR-02). */
 export const saveSettings = createAsyncThunk(
   'settings/save',
-  async ({ changes, message }, { dispatch, getState }) => {
+  async ({ changes, message }, { dispatch, getState, rejectWithValue }) => {
     const current = getState().settings
     const next = { ...current, ...changes }
-    const saved = await settingsService.save({
-      productList: next.productList,
-      stockCounting: next.stockCounting,
-      stockDeductWhen: next.stockDeductWhen,
-      blockInsufficientStock: next.blockInsufficientStock,
-      quotesModule: next.quotesModule,
-      business: next.business,
-    })
+    let saved
+    try {
+      saved = await settingsService.save({
+        productList: next.productList,
+        stockCounting: next.stockCounting,
+        stockDeductWhen: next.stockDeductWhen,
+        blockInsufficientStock: next.blockInsufficientStock,
+        quotesModule: next.quotesModule,
+        business: next.business,
+      })
+    } catch (e) {
+      // Field errors are kept for the form; the message still reaches the error toast.
+      return rejectWithValue({ message: e.message, errors: e.errors })
+    }
     if (message) dispatch(showToast(message))
     return saved
   },

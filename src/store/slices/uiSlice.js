@@ -18,7 +18,8 @@ const uiSlice = createSlice({
     builder.addMatcher(
       (a) => a.type.endsWith('/rejected') && !a.type.startsWith('auth/') && !a.meta?.condition,
       (s, a) => {
-        s.toast = a.error?.message ?? 'Something went wrong. Please try again.'
+        s.toast =
+          a.payload?.message ?? a.error?.message ?? 'Something went wrong. Please try again.'
         s.toastTone = 'error'
       },
     )
