@@ -8,6 +8,13 @@ const authService = {
     return user
   },
 
+  /** Saves the business details entered after the first sign-in; the new token names the business. */
+  async createBusiness(details) {
+    const { token, user } = await http.post('/auth/business', details)
+    session.save(token, user)
+    return user
+  },
+
   /** Creates an inactive account; the user signs in after opening the emailed activation link. */
   register: (details) => http.post('/auth/register', details, { auth: false }),
 

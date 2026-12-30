@@ -14,6 +14,17 @@ export const loginUser = createAsyncThunk(
   },
 )
 
+export const createBusiness = createAsyncThunk(
+  'auth/createBusiness',
+  async (details, { rejectWithValue }) => {
+    try {
+      return await authService.createBusiness(details)
+    } catch (e) {
+      return rejectWithValue({ message: e.message })
+    }
+  },
+)
+
 /** Refresh permissions for a restored session. */
 export const refreshSession = createAsyncThunk('auth/me', () => authService.me())
 
@@ -54,6 +65,9 @@ const authSlice = createSlice({
         s.status = 'idle'
         s.error = a.payload?.message ?? 'Could not sign in.'
         s.errorCode = a.payload?.code ?? null
+      })
+      .addCase(createBusiness.fulfilled, (s, a) => {
+        s.user = a.payload
       })
       .addCase(refreshSession.fulfilled, (s, a) => {
         s.user = a.payload

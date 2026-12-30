@@ -9,5 +9,5 @@ export default function usePermissions() {
   const user = useSelector((s) => s.auth.user)
   const can = (section, action = 'view') => Boolean(user?.permissions?.[section]?.[action])
   // Only the workspace Owner manages roles and assigns them to people (BRS 4).
-  return { can, role: user?.role, isOwner: user?.role === 'Owner' }
+  return { can, role: user?.role, isOwner: user?.isOwner ?? user?.role === 'Owner' }
 }

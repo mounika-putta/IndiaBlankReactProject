@@ -6,6 +6,7 @@ import { Toast } from '@/components/ui'
 import usePermissions from '@/hooks/usePermissions'
 import { navigate, useRoute } from '@/lib/router'
 import ActivatePage from '@/pages/ActivatePage'
+import BusinessPage from '@/pages/BusinessPage'
 import { UNAUTHORIZED_EVENT } from '@/services/api'
 import ComingSoonPage from '@/pages/ComingSoonPage'
 import CustomersPage from '@/pages/CustomersPage'
@@ -107,9 +108,10 @@ function App() {
 
   // Once signed in: refresh permissions and load only what this role is allowed to see.
   const userId = user?.id
+  const needsBusiness = Boolean(user?.needsBusiness) // no business yet: the API refuses its data
   const permissionKey = JSON.stringify(user?.permissions ?? {})
   useEffect(() => {
-    if (!userId) return
+    if (!userId || needsBusiness) return
     const perms = JSON.parse(permissionKey)
     const view = (section) => Boolean(perms[section]?.view)
     dispatch(fetchSettings())
@@ -123,7 +125,7 @@ function App() {
       dispatch(fetchRoles())
       dispatch(fetchUsers())
     }
-  }, [userId, permissionKey, dispatch])
+  }, [userId, needsBusiness, permissionKey, dispatch])
 
   useEffect(() => {
     if (userId) dispatch(refreshSession())
@@ -156,6 +158,14 @@ function App() {
     if (route === '/forgot') return <ForgotPasswordPage />
     return <LoginPage />
   }
+
+  if (needsBusiness)
+    return (
+      <>
+        <BusinessPage />
+        <Toast message={toast} tone={toastTone} />
+      </>
+    )
 
   if (route === '/setup') return <SetupPage name={user.name} />
 

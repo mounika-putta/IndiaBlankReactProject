@@ -1,12 +1,8 @@
 import { useEffect, useState } from 'react'
 import { useDispatch, useSelector } from 'react-redux'
-
 import DocumentView from '@/components/DocumentView'
-
 import { BusyButton, EmptyState, Field, PeriodChips, Spinner } from '@/components/ui'
-
 import BusinessMark from '@/components/BusinessMark'
-import { EmptyState, Field, PeriodChips } from '@/components/ui'
 import usePermissions from '@/hooks/usePermissions'
 import { findByEmail } from '@/lib/customers'
 import {

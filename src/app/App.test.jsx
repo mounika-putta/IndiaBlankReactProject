@@ -668,4 +668,29 @@ describe('App', () => {
     fireEvent.click(nav.getByRole('link', { name: 'Roles' }))
     expect(await screen.findByRole('heading', { name: 'Roles' })).toBeInTheDocument()
   })
+
+  it('asks for the business details after the first sign-in, before loading any data', async () => {
+    const login = { token: owner.token, user: { ...owner.user, needsBusiness: true } }
+    const calls = mockApi({ login })
+    const base = globalThis.fetch
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url, init = {}) => {
+        if (new URL(url).pathname !== '/api/auth/business') return base(url, init)
+        calls.push(JSON.parse(init.body))
+        return new Response(JSON.stringify(owner))
+      }),
+    )
+    renderApp()
+    signIn()
+    fireEvent.click(await screen.findByRole('button', { name: 'Save and continue' }))
+    expect(screen.getByText('Enter your business name.')).toBeInTheDocument()
+    expect(calls).not.toContain('GET /customers')
+
+    fireEvent.change(screen.getByLabelText('Business name'), { target: { value: 'Thandi Cakes' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save and continue' }))
+    expect(await screen.findByText(/Let’s get you started/)).toBeInTheDocument()
+    expect(calls.find((c) => typeof c === 'object')).toMatchObject({ name: 'Thandi Cakes' })
+    expect(calls).toContain('GET /customers')
+  })
 })
