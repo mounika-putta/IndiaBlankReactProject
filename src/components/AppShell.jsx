@@ -15,6 +15,12 @@ const NAV = [
   { path: '/reports', label: 'Reports', icon: 'R' },
   { path: '/team', label: 'Team & Roles', icon: 'T' },
 ]
+const SidebarMark = ({ logo }) =>
+  logo ? (
+    <img className="logo-mark" src={logo} alt="Business logo" />
+  ) : (
+    <span className="logo-mark">S</span>
+  )
 export default function AppShell({ route, title, action, children }) {
   const dispatch = useDispatch()
   const userName = useSelector((s) => s.auth.user?.name ?? '')
@@ -37,7 +43,7 @@ export default function AppShell({ route, title, action, children }) {
     <div className="shell">
       <aside className="sidebar">
         <div className="logo">
-          <span className="logo-mark">S</span>
+          <SidebarMark logo={settings.business?.logo} />
           <span>
             SMME Manager
             <span className="biz-sub">{settings.business?.name || `${userName}’s workspace`}</span>
@@ -107,7 +113,7 @@ export default function AppShell({ route, title, action, children }) {
             onClick={(e) => e.stopPropagation()}
           >
             <div className="logo">
-              <span className="logo-mark">S</span>
+              <SidebarMark logo={settings.business?.logo} />
               <span>
                 SMME Manager
                 <span className="biz-sub">

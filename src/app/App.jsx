@@ -1,20 +1,23 @@
-import { useEffect } from 'react'
+import { useEffect, useRef } from 'react'
 import { useDispatch, useSelector } from 'react-redux'
 
 import AppShell from '@/components/AppShell'
 import { Toast } from '@/components/ui'
 import usePermissions from '@/hooks/usePermissions'
 import { navigate, useRoute } from '@/lib/router'
+import ActivatePage from '@/pages/ActivatePage'
 import { UNAUTHORIZED_EVENT } from '@/services/api'
 import ComingSoonPage from '@/pages/ComingSoonPage'
 import CustomersPage from '@/pages/CustomersPage'
 import DashboardPage from '@/pages/DashboardPage'
 import LoginPage from '@/pages/LoginPage'
+import ForgotPasswordPage from '@/pages/ForgotPasswordPage'
 import MoneyPage from '@/pages/MoneyPage'
 import ProductsPage from '@/pages/ProductsPage'
 import QuotesPage from '@/pages/QuotesPage'
 import RegisterPage from '@/pages/RegisterPage'
 import ReportsPage from '@/pages/ReportsPage'
+import ResetPasswordPage from '@/pages/ResetPasswordPage'
 import SalesPage from '@/pages/SalesPage'
 import SettingsPage from '@/pages/SettingsPage'
 import SetupPage from '@/pages/SetupPage'
@@ -31,7 +34,9 @@ import { fetchSettings } from '@/store/slices/settingsSlice'
 import { clearToast } from '@/store/slices/uiSlice'
 import { fetchUsers } from '@/store/slices/userSlice'
 
-const PUBLIC = ['/login', '/register']
+const PUBLIC = ['/login', '/register', '/forgot']
+/** Opened from an emailed link, so they work whether or not someone is signed in on this browser. */
+const EMAIL_LINKS = { '/activate': ActivatePage, '/reset': ResetPasswordPage }
 
 /** Screen table: route -> title, permission section, top-bar action and page element. */
 const SCREENS = {
@@ -70,6 +75,15 @@ const SCREENS = {
   '/reports': { title: 'Reports', section: 'reports', page: <ReportsPage /> },
   '/team': { title: 'Team & roles', section: 'team', page: <TeamPage /> },
   '/settings': { title: 'Settings & help', page: <SettingsPage /> },
+}
+
+/** Signs out any current session first, so "Sign in" leads to the login screen afterwards. */
+function EmailLinkRoute({ signedIn, page: Page }) {
+  const dispatch = useDispatch()
+  useEffect(() => {
+    if (signedIn) dispatch(sessionExpired())
+  }, [signedIn, dispatch])
+  return <Page />
 }
 
 function App() {
@@ -117,13 +131,28 @@ function App() {
     return () => clearTimeout(t)
   }, [toast, dispatch])
 
+  const signedOut = useRef(!userId)
+
   // Route guards.
   useEffect(() => {
-    if (!user && !PUBLIC.includes(route)) navigate('/login')
-    if (user && (PUBLIC.includes(route) || route === '/')) navigate('/dashboard')
-  }, [user, route])
+    if (!userId && !PUBLIC.includes(route) && !EMAIL_LINKS[route]) navigate('/login')
+    if (!userId) signedOut.current = true
+    else if (signedOut.current) {
+      // Every sign-in continues to the welcome screen. A restored session does not.
+      signedOut.current = false
+      navigate('/setup')
+    } else if (PUBLIC.includes(route) || route === '/') navigate('/dashboard')
+    // Keyed on the id: a session refresh must not redirect a second time before the address changes.
+  }, [userId, route])
 
-  if (!user) return route === '/register' ? <RegisterPage /> : <LoginPage />
+  if (EMAIL_LINKS[route])
+    return <EmailLinkRoute signedIn={Boolean(user)} page={EMAIL_LINKS[route]} />
+  if (!user) {
+    if (route === '/register') return <RegisterPage />
+    if (route === '/forgot') return <ForgotPasswordPage />
+    return <LoginPage />
+  }
+
   if (route === '/setup') return <SetupPage name={user.name} />
 
   const screen = SCREENS[route]

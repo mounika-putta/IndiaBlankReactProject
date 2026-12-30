@@ -1,11 +1,13 @@
 import { useState } from 'react'
 import { useDispatch, useSelector } from 'react-redux'
 
+import LogoInput from '@/components/LogoInput'
+import ChangePassword from '@/components/ChangePassword'
+import MyAccount from '@/components/MyAccount'
 import { ChipGroup, Field } from '@/components/ui'
 import usePermissions from '@/hooks/usePermissions'
+import { BUSINESS_TYPES, fieldErrors, validate } from '@/lib/validation'
 import { saveSettings } from '@/store/slices/settingsSlice'
-
-const TYPES = ['Retail', 'Services', 'Beauty', 'Food', 'Online store', 'Other']
 
 function Switch({ settings, dispatch, field, label, hint, disabled }) {
   return (
@@ -38,78 +40,106 @@ export default function SettingsPage() {
   const canEdit = can('team', 'edit') // only the owner / admins change business-wide settings
   // Edits are kept locally until saved; until then the form shows what the API returned.
   const [edits, setEdits] = useState(null)
+  const [errors, setErrors] = useState({})
   const biz = edits ?? settings.business
-  const patch = (p) => setEdits({ ...biz, ...p })
+  const patch = (p) => {
+    setEdits({ ...biz, ...p })
+    setErrors((e) => ({ ...e, ...Object.fromEntries(Object.keys(p).map((k) => [k, undefined])) }))
+  }
 
   const save = (e) => {
     e.preventDefault()
+    // Only changed values are checked, so older details never block a save.
+    const changed = (field, key) => (biz[key] ?? '') !== (settings.business[key] ?? '') && field
+    const next = validate(
+      { ...biz, businessName: biz.name },
+      [
+        changed('businessName', 'name'),
+        changed('address', 'address'),
+        changed('regNumber', 'regNumber'),
+        changed('vat', 'vat'),
+      ].filter(Boolean),
+    )
+    setErrors(next)
+    if (Object.keys(next).length) return
     dispatch(saveSettings({ changes: { business: biz }, message: 'Business details saved' }))
       .unwrap()
       .then(() => setEdits(null))
-      .catch(() => {})
+      .catch((err) => setErrors(fieldErrors(err.errors)))
   }
 
   return (
     <div className="two-col">
-      <form className="card" onSubmit={save}>
-        {!canEdit && (
-          <p className="hint" style={{ marginBottom: 12 }}>
-            Only the business owner can change these details.
-          </p>
-        )}
-        <h2>Business details (optional)</h2>
-        <Field label="Business name">
-          {(id) => (
-            <input
-              id={id}
-              className="input"
-              value={biz.name}
-              onChange={(e) => patch({ name: e.target.value })}
-            />
+      <div className="stack">
+        <form className="card" onSubmit={save} noValidate>
+          {!canEdit && (
+            <p className="hint" style={{ marginBottom: 12 }}>
+              Only the business owner can change these details.
+            </p>
           )}
-        </Field>
-        <ChipGroup
-          label="Business type"
-          options={TYPES}
-          value={biz.type || undefined}
-          onChange={(type) => patch({ type })}
-        />
-        <Field label="Business address">
-          {(id) => (
-            <input
-              id={id}
-              className="input"
-              value={biz.address}
-              onChange={(e) => patch({ address: e.target.value })}
-            />
-          )}
-        </Field>
-        <div className="grid-2">
-          <Field label="Company registration number">
+          <h2>Business details (optional)</h2>
+          <LogoInput
+            value={biz.logo}
+            error={errors.logo}
+            disabled={!canEdit}
+            onChange={(logo) => patch({ logo })}
+            onError={(logo) => setErrors((e) => ({ ...e, logo }))}
+          />
+          <Field label="Business name" error={errors.businessName}>
             {(id) => (
               <input
                 id={id}
                 className="input"
-                value={biz.regNumber}
-                onChange={(e) => patch({ regNumber: e.target.value })}
+                value={biz.name}
+                onChange={(e) => patch({ name: e.target.value })}
               />
             )}
           </Field>
-          <Field label="VAT number" hint="Only if you are VAT registered.">
+          <ChipGroup
+            label="Business type"
+            options={BUSINESS_TYPES}
+            value={biz.type || undefined}
+            onChange={(type) => patch({ type })}
+          />
+          <Field label="Business address" error={errors.address}>
             {(id) => (
               <input
                 id={id}
                 className="input"
-                value={biz.vat}
-                onChange={(e) => patch({ vat: e.target.value })}
+                value={biz.address}
+                onChange={(e) => patch({ address: e.target.value })}
               />
             )}
           </Field>
-        </div>
-        <button className="btn" type="submit" disabled={!canEdit}>
-          Save details
-        </button>
-      </form>
+          <div className="grid-2">
+            <Field label="Company registration number" error={errors.regNumber}>
+              {(id) => (
+                <input
+                  id={id}
+                  className="input"
+                  value={biz.regNumber}
+                  onChange={(e) => patch({ regNumber: e.target.value })}
+                />
+              )}
+            </Field>
+            <Field label="VAT number" hint="Only if you are VAT registered." error={errors.vat}>
+              {(id) => (
+                <input
+                  id={id}
+                  className="input"
+                  value={biz.vat}
+                  onChange={(e) => patch({ vat: e.target.value })}
+                />
+              )}
+            </Field>
+          </div>
+          <button className="btn" type="submit" disabled={!canEdit}>
+            Save details
+          </button>
+        </form>
+        <MyAccount />
+        <ChangePassword />
+      </div>
 
       <aside className="stack">
         <div className="card">

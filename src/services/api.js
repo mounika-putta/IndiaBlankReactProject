@@ -32,10 +32,12 @@ export const session = {
 export const UNAUTHORIZED_EVENT = 'smme:unauthorized'
 
 export class ApiError extends Error {
-  constructor(message, status) {
+  constructor(message, status, body) {
     super(message)
     this.name = 'ApiError'
     this.status = status
+    this.code = body?.code
+    this.errors = body?.errors // { field: [messages] }
   }
 }
 
@@ -75,7 +77,7 @@ async function request(method, path, body, { auth = true } = {}) {
     // An expired token on a normal call signs the user out; a wrong password on login must not.
     if (response.status === 401 && auth && token)
       window.dispatchEvent(new Event(UNAUTHORIZED_EVENT))
-    throw new ApiError(messageFrom(data, response.status), response.status)
+    throw new ApiError(messageFrom(data, response.status), response.status, data)
   }
   return data
 }

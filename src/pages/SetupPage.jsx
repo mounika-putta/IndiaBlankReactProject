@@ -49,7 +49,7 @@ export default function SetupPage({ name }) {
             Go straight to your dashboard and record your first sale, income or expense.
           </p>
         </div>
-        <button className="btn btn-green" onClick={() => navigate('/sales')}>
+        <button className="btn btn-green" onClick={() => navigate('/dashboard')}>
           Go to dashboard →
         </button>
       </div>

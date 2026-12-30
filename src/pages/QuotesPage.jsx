@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useDispatch, useSelector } from 'react-redux'
 
 import DocumentView from '@/components/DocumentView'
+import BusinessMark from '@/components/BusinessMark'
 import { EmptyState, Field, PeriodChips } from '@/components/ui'
 import usePermissions from '@/hooks/usePermissions'
 import {
@@ -390,9 +391,7 @@ function NewQuote({ docType = 'Quote' }) {
           <h2>Preview</h2>
           <div className="doc-preview print-area">
             <div className="head">
-              <span className="logo-mark" style={{ background: 'var(--primary)', color: '#fff' }}>
-                {(business.name || 'B')[0].toUpperCase()}
-              </span>
+              <BusinessMark business={business} />
               <div>
                 <strong>{business.name || 'Your business'}</strong>
                 <small>{isInvoice ? 'INVOICE' : 'QUOTATION'}</small>
