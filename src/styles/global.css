@@ -1163,3 +1163,466 @@ textarea.input {
     border: 0;
   }
 }
+
+/* ---------- Role Management (rm-) ---------- */
+.rm-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
+  gap: 16px;
+  align-items: start;
+}
+.rm-card {
+  padding: 0;
+  overflow: hidden;
+}
+.rm-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 18px 20px 14px;
+}
+.rm-card h2 {
+  margin: 0;
+  font-size: 17px;
+}
+.rm-head .hint {
+  margin: 2px 0 0;
+}
+.rm-add,
+.rm-foot .btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.rm .empty {
+  padding: 40px 20px;
+}
+.rm-card .rm-table th,
+.rm-card .rm-table td {
+  padding: 12px 20px;
+}
+.rm-card .rm-table th {
+  background: #f8fafc;
+  border-top: 1px solid var(--border);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  font-size: 11px;
+}
+.rm-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+.rm-table tbody tr:hover td {
+  background: #f8fafc;
+}
+.rm-table tr[aria-selected='true'] td {
+  background: var(--primary-soft);
+}
+.rm-name {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.rm-desc {
+  display: block;
+  margin-top: 1px;
+}
+.rm-people-inline {
+  display: none;
+}
+.rm-count {
+  display: inline-grid;
+  place-items: center;
+  min-width: 28px;
+  height: 24px;
+  padding: 0 8px;
+  border-radius: 999px;
+  background: #eef2f6;
+  font-weight: 600;
+}
+.rm-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--primary-soft);
+  color: var(--primary);
+  font-size: 12px;
+  font-weight: 600;
+}
+.rm-actions {
+  display: inline-flex;
+  gap: 4px;
+  justify-content: flex-end;
+}
+.icon-btn {
+  display: inline-grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+.icon-btn:hover {
+  background: var(--primary-soft);
+  color: var(--primary);
+}
+.icon-btn-danger:hover {
+  background: var(--red-soft);
+  color: var(--red);
+}
+.icon-btn:focus-visible,
+.rm-check input:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+.rm-mode {
+  flex: none;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+  background: #eef2f6;
+  color: var(--muted);
+}
+.rm-mode-edit,
+.rm-mode-new {
+  background: var(--orange-soft);
+  color: #9a3412;
+}
+.rm-card .grid-2 {
+  padding: 0 20px;
+}
+.rm-matrix-wrap {
+  margin: 4px 20px 0;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  overflow: hidden;
+}
+.rm-matrix {
+  width: 100%;
+  border-collapse: collapse;
+}
+.rm-matrix thead th {
+  padding: 10px 8px;
+  background: #f8fafc;
+  border-bottom: 1px solid var(--border);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted);
+  text-align: center;
+}
+.rm-matrix thead th:first-child,
+.rm-matrix tbody th {
+  text-align: left;
+  padding-left: 14px;
+}
+.rm-matrix tbody th {
+  font-weight: 600;
+}
+.rm-matrix tbody tr + tr > * {
+  border-top: 1px solid #edf1f5;
+}
+.rm-matrix tbody tr:nth-child(even) > * {
+  background: #fbfcfd;
+}
+.rm-matrix tbody tr:hover > * {
+  background: var(--primary-soft);
+}
+.rm-matrix td {
+  text-align: center;
+  padding: 0;
+  width: 72px;
+}
+.rm-check {
+  display: grid;
+  place-items: center;
+  min-height: 44px;
+  cursor: pointer;
+}
+.rm-check input {
+  width: 20px;
+  height: 20px;
+  accent-color: var(--primary);
+  cursor: pointer;
+}
+.rm-check input:disabled {
+  cursor: default;
+  opacity: 0.55;
+}
+.rm-note {
+  margin: 10px 20px 0;
+}
+.rm-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-top: 16px;
+  padding: 14px 20px;
+  border-top: 1px solid var(--border);
+  background: #f8fafc;
+}
+.rm-card > .rm-note:last-child {
+  margin-bottom: 20px;
+}
+.btn-danger-ghost {
+  background: transparent;
+  color: var(--red);
+  border: 1px solid transparent;
+}
+.btn-danger-ghost:hover {
+  background: var(--red-soft);
+}
+.rm-person {
+  display: flex;
+  align-items: center;
+}
+.rm-person .strong {
+  display: block;
+}
+.rm-select {
+  max-width: 220px;
+}
+@media (max-width: 1100px) {
+  .rm-layout {
+    grid-template-columns: 1fr;
+  }
+}
+@media (max-width: 768px) {
+  .rm-head {
+    padding: 16px 16px 12px;
+  }
+  .rm-card .rm-table th,
+  .rm-card .rm-table td {
+    padding: 10px 16px;
+  }
+  .rm-people-col,
+  .rm-status-col {
+    display: none;
+  }
+  .rm-people-inline {
+    display: block;
+  }
+  .rm-card .grid-2 {
+    padding: 0 16px;
+  }
+  .rm-matrix-wrap {
+    margin: 4px 12px 0;
+  }
+  .rm-matrix td {
+    width: auto;
+  }
+  .rm-matrix thead th {
+    padding: 10px 2px;
+    font-size: 10px;
+  }
+  .rm-matrix thead th:first-child,
+  .rm-matrix tbody th {
+    padding-left: 10px;
+  }
+  .rm-note {
+    margin: 10px 16px 0;
+  }
+  .rm-foot {
+    padding: 12px 16px;
+  }
+  .rm-select {
+    max-width: none;
+  }
+  .icon-btn {
+    width: 44px;
+    height: 44px;
+  }
+}
+
+/* Actions column: centred label over centred icons; View blue, Edit green, Delete red. */
+.rm-card .rm-table th.rm-actions-col {
+  text-align: center;
+}
+.rm-actions-col {
+  width: 148px;
+  text-align: center;
+}
+.rm-actions {
+  justify-content: center;
+  gap: 6px;
+}
+.icon-btn-view {
+  color: #2563eb;
+}
+.icon-btn-edit {
+  color: var(--green);
+}
+.icon-btn-danger {
+  color: var(--red);
+}
+.icon-btn-view:hover {
+  background: #dbeafe;
+  color: #1d4ed8;
+}
+.icon-btn-edit:hover {
+  background: var(--green-soft);
+  color: #15803d;
+}
+.icon-btn-danger:hover {
+  background: var(--red-soft);
+  color: #b91c1c;
+}
+@media (max-width: 768px) {
+  .rm-actions-col {
+    width: 150px;
+  }
+  .rm-actions {
+    gap: 2px;
+  }
+}
+
+/* Fixed action slots: View | Edit | Delete always sit in the same three columns. */
+.rm-actions {
+  display: inline-grid;
+  grid-template-columns: repeat(3, 40px);
+  gap: 6px;
+  justify-content: center;
+  align-items: center;
+}
+.icon-slot {
+  display: block;
+  width: 40px;
+  height: 40px;
+}
+.rm-actions-col {
+  width: 164px;
+}
+@media (max-width: 768px) {
+  .rm-actions {
+    grid-template-columns: repeat(3, 44px);
+    gap: 2px;
+  }
+  .icon-slot {
+    width: 44px;
+    height: 44px;
+  }
+  .rm-actions-col {
+    width: 156px;
+  }
+}
+
+/* ---------- User Management (uses the rm- look) ---------- */
+.um-fields {
+  padding: 0 20px;
+}
+.um-screens-head {
+  padding: 8px 20px 0;
+}
+.um-screens-head h3 {
+  margin: 0;
+  font-size: 14px;
+}
+.um-screens-head .hint {
+  margin: 2px 0 10px;
+}
+.um-screens td.um-abilities {
+  text-align: left;
+  padding: 0 8px;
+  width: auto;
+  font-size: 13px;
+}
+.um-screens thead th:nth-child(2) {
+  text-align: left;
+}
+.um-screens thead th:last-child,
+.um-screens td:last-child {
+  width: 80px;
+}
+@media (max-width: 768px) {
+  .um-fields,
+  .um-screens-head {
+    padding-left: 16px;
+    padding-right: 16px;
+  }
+}
+
+/* ---------- Sidebar dropdown (User Management > Roles, Users) ---------- */
+.nav-group-btn {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 44px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+.nav-group-btn:hover {
+  background: rgba(255, 255, 255, 0.08);
+}
+.nav-group-btn[data-active] {
+  color: #fff;
+}
+.nav-group-btn[data-active] .nav-ico {
+  background: var(--primary);
+}
+.nav-chevron {
+  margin-left: auto;
+  font-size: 18px;
+  line-height: 1;
+  transition: transform 0.15s ease;
+}
+.nav-group-btn[aria-expanded='true'] .nav-chevron {
+  transform: rotate(90deg);
+}
+.nav-sub {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 2px 0 4px 21px;
+  padding-left: 12px;
+  border-left: 1px solid rgba(255, 255, 255, 0.18);
+}
+.nav .nav-sub a,
+.drawer .nav-sub a {
+  min-height: 40px;
+  padding: 0 10px;
+  font-size: 13px;
+  font-weight: 500;
+  opacity: 0.9;
+}
+.nav .nav-sub a[aria-current='page'],
+.drawer .nav-sub a[aria-current='page'] {
+  opacity: 1;
+  font-weight: 600;
+}
+.drawer .nav-group-btn {
+  padding: 0 12px;
+}
+
+.um-role {
+  margin: 0 20px 14px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: #f8fafc;
+}
+.um-role .hint {
+  margin: 2px 0 0;
+}
+@media (max-width: 768px) {
+  .um-role {
+    margin: 0 16px 14px;
+  }
+}
