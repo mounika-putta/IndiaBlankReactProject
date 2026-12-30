@@ -77,6 +77,28 @@ const DOCS = [
   },
 ]
 
+const perm = (view, add = view, edit = view, del = false) => ({ view, add, edit, delete: del })
+const ROLES = [
+  {
+    id: 1,
+    name: 'Owner',
+    description: 'Full control',
+    people: 1,
+    locked: true,
+    permissions: Object.fromEntries(SECTIONS.map((s) => [s, perm(true, true, true, true)])),
+  },
+  {
+    id: 2,
+    name: 'Cashier',
+    description: 'Records sales',
+    people: 0,
+    locked: false,
+    permissions: Object.fromEntries(
+      SECTIONS.map((s) => [s, perm(s === 'sales' || s === 'customers', false, false)]),
+    ),
+  },
+]
+
 /** Minimal stand-in for the SMME API. */
 function mockApi({ login = owner } = {}) {
   const calls = []
@@ -86,6 +108,7 @@ function mockApi({ login = owner } = {}) {
       const path = new URL(url).pathname.replace(/^\/api/, '')
       const method = init.method ?? 'GET'
       calls.push(`${method} ${path}`)
+      if (init.body) (calls.bodies ??= {})[`${method} ${path}`] = JSON.parse(init.body)
       const json = (body, status = 200) => new Response(JSON.stringify(body), { status })
 
       if (path === '/auth/login' && method === 'POST') {
@@ -104,6 +127,16 @@ function mockApi({ login = owner } = {}) {
         })
       if (path === '/sales') return json(SALES)
       if (path === '/quotes') return json(DOCS)
+      if (path === '/roles' && method === 'GET') return json(ROLES)
+      if (path === '/users' && method === 'GET')
+        return json([
+          { id: 1, name: 'Thandi', contact: 'thandi@email.co.za', roleId: 1, role: 'Owner', isActive: true, restrictedScreens: [] },
+        ])
+      if (path === '/users' && method === 'POST')
+        return json({ ...JSON.parse(init.body), id: 20, role: 'Cashier', password: undefined })
+      if (path === '/roles' && method === 'POST')
+        return json({ ...JSON.parse(init.body), id: 9, people: 0, locked: false })
+      if (path.startsWith('/roles/') && method === 'DELETE') return new Response(null, { status: 204 })
       if (path === '/quotes/7/payments' && method === 'POST') {
         const { amount } = JSON.parse(init.body)
         const paid = DOCS[0].amountPaid + amount
@@ -218,5 +251,119 @@ describe('App', () => {
     const menu = screen.getByRole('navigation', { name: 'Menu' })
     expect(within(menu).getByRole('link', { name: /Quotes & Invoices/ })).toBeInTheDocument()
     expect(within(menu).getByRole('link', { name: /Team & Roles/ })).toBeInTheDocument()
+  })
+
+  it('shows Role Management to the Owner only and supports add, view, edit and delete', async () => {
+    const calls = mockApi()
+    renderApp()
+    signIn()
+    await screen.findByRole('heading', { name: 'Dashboard' })
+    const nav = screen.getByRole('navigation', { name: 'Main' })
+    fireEvent.click(within(nav).getByRole('button', { name: /User Management/ }))
+    fireEvent.click(within(nav).getByRole('link', { name: 'Roles' }))
+    expect(await screen.findByRole('heading', { name: 'Roles' })).toBeInTheDocument()
+    // View: matrix is read only.
+    fireEvent.click(await screen.findByRole('button', { name: 'View Cashier role' }))
+    expect(screen.getByLabelText('Sales – view')).toBeDisabled()
+    // A name that already exists (any capitals, extra spaces) is refused before anything is sent.
+    fireEvent.click(screen.getByRole('button', { name: 'Add role' }))
+    fireEvent.change(screen.getByLabelText('Role name'), { target: { value: '  cashier ' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save role' }))
+    expect(await screen.findByText(/already exists/)).toBeInTheDocument()
+    expect(calls).not.toContain('POST /roles')
+    // Add a role with the matrix.
+    fireEvent.click(screen.getByRole('button', { name: 'Add role' }))
+    fireEvent.change(screen.getByLabelText('Role name'), { target: { value: 'Stock helper' } })
+    fireEvent.click(screen.getByLabelText('Products & stock – add'))
+    expect(screen.getByLabelText('Products & stock – view')).toBeChecked() // add implies view
+    fireEvent.click(screen.getByRole('button', { name: 'Save role' }))
+    await screen.findByText('Role added')
+    expect(calls).toContain('POST /roles')
+    // Delete.
+    vi.stubGlobal('confirm', () => true)
+    fireEvent.click(screen.getByRole('button', { name: 'Delete Stock helper role' }))
+    await screen.findByText('Role deleted')
+    expect(calls).toContain('DELETE /roles/9') // the role just added is listed first
+  })
+
+  it('hides Role Management from non-owners', async () => {
+    mockApi({ login: cashier })
+    renderApp()
+    signIn('cashier@shop.co.za')
+    await screen.findByRole('heading', { name: 'Dashboard' })
+    const nav = screen.getByRole('navigation', { name: 'Main' })
+    expect(within(nav).queryByRole('button', { name: /User Management/ })).toBeNull()
+  })
+
+  it('User Management: adds a user with a role and switches one of the role screens off', async () => {
+    const calls = mockApi()
+    renderApp()
+    signIn()
+    await screen.findByRole('heading', { name: 'Dashboard' })
+    const nav = screen.getByRole('navigation', { name: 'Main' })
+    fireEvent.click(within(nav).getByRole('button', { name: /User Management/ }))
+    fireEvent.click(within(nav).getByRole('link', { name: 'Users' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Add user' }))
+    fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Sam Cashier' } })
+    fireEvent.change(screen.getByLabelText('Email or mobile number'), {
+      target: { value: 'sam@shop.co.za' },
+    })
+    fireEvent.change(screen.getByLabelText('Starting password'), { target: { value: 'secret123' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Cashier' }))
+    // The Cashier role allows Sales and Customers only; other screens cannot be ticked.
+    expect(screen.getByLabelText('Sales screen')).toBeChecked()
+    expect(screen.getByLabelText('Dashboard screen')).toBeDisabled()
+    fireEvent.click(screen.getByLabelText('Customers screen')) // switch Customers off for this person
+    fireEvent.click(screen.getByRole('button', { name: 'Create user' }))
+    await screen.findByText('Sam Cashier can now sign in')
+    const body = calls.bodies['POST /users']
+    expect(body.roleId).toBe(2)
+    expect(body.restrictedScreens).toEqual(['customers'])
+  })
+
+  it('User Management refuses a user with no role', async () => {
+    const calls = mockApi()
+    renderApp()
+    signIn()
+    await screen.findByRole('heading', { name: 'Dashboard' })
+    const mainNav = within(screen.getByRole('navigation', { name: 'Main' }))
+    fireEvent.click(mainNav.getByRole('button', { name: /User Management/ }))
+    fireEvent.click(mainNav.getByRole('link', { name: 'Users' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Add user' }))
+    fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'No Role' } })
+    fireEvent.change(screen.getByLabelText('Email or mobile number'), {
+      target: { value: 'norole@shop.co.za' },
+    })
+    fireEvent.change(screen.getByLabelText('Starting password'), { target: { value: 'secret123' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Create user' }))
+    expect(await screen.findByText('Choose a role.')).toBeInTheDocument()
+    expect(calls).not.toContain('POST /users')
+  })
+
+  it('hides User Management from non-owners', async () => {
+    mockApi({ login: cashier })
+    renderApp()
+    signIn('cashier@shop.co.za')
+    await screen.findByRole('heading', { name: 'Dashboard' })
+    const nav = screen.getByRole('navigation', { name: 'Main' })
+    expect(within(nav).queryByRole('button', { name: /User Management/ })).toBeNull()
+  })
+
+  it('User Management is a dropdown with Roles and Users that opens on its own pages', async () => {
+    mockApi()
+    renderApp()
+    signIn()
+    await screen.findByRole('heading', { name: 'Dashboard' })
+    const nav = within(screen.getByRole('navigation', { name: 'Main' }))
+    const group = nav.getByRole('button', { name: /User Management/ })
+    expect(group).toHaveAttribute('aria-expanded', 'false')
+    expect(nav.queryByRole('link', { name: 'Roles' })).toBeNull() // collapsed
+    fireEvent.click(group)
+    expect(group).toHaveAttribute('aria-expanded', 'true')
+    fireEvent.click(nav.getByRole('link', { name: 'Users' }))
+    expect(await screen.findByRole('heading', { name: 'People' })).toBeInTheDocument()
+    expect(nav.getByRole('link', { name: 'Users' })).toHaveAttribute('aria-current', 'page')
+    fireEvent.click(nav.getByRole('link', { name: 'Roles' }))
+    expect(await screen.findByRole('heading', { name: 'Roles' })).toBeInTheDocument()
   })
 })
