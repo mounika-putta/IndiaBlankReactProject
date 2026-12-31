@@ -1,10 +1,25 @@
 import { useState } from 'react'
-import { useSelector } from 'react-redux'
+import { useDispatch, useSelector } from 'react-redux'
 
 import { CategoryBars } from '@/components/Charts'
-import { PeriodChips, StatCard } from '@/components/ui'
+import { EmptyState, PeriodChips, Spinner, StatCard } from '@/components/ui'
+import usePermissions from '@/hooks/usePermissions'
 import { money, shortDate } from '@/lib/format'
 import { PERIODS, groupBy, inPeriod, sum } from '@/lib/period'
+import { fetchCustomers } from '@/store/slices/customerSlice'
+import { fetchExpenses } from '@/store/slices/expenseSlice'
+import { fetchIncome } from '@/store/slices/incomeSlice'
+import { fetchProducts } from '@/store/slices/productSlice'
+import { fetchSales } from '@/store/slices/saleSlice'
+
+/** The lists this report is built from; a role only loads the ones it may view. */
+const SOURCES = {
+  sales: fetchSales,
+  income: fetchIncome,
+  expenses: fetchExpenses,
+  customers: fetchCustomers,
+  products: fetchProducts,
+}
 
 export default function ReportsPage() {
   const [period, setPeriod] = useState('This month')
@@ -18,11 +33,37 @@ export default function ReportsPage() {
   const products = useSelector((s) => s.products.items)
   const allSales = useSelector((s) => s.sales.items)
   const settings = useSelector((s) => s.settings)
+  const dispatch = useDispatch()
+  const { can } = usePermissions()
+  const state = useSelector((s) => s)
+  const sources = Object.keys(SOURCES).filter((key) => can(key, 'view'))
+  const loading = sources.some(
+    (key) => ['idle', 'loading'].includes(state[key].status) && state[key].items.length === 0,
+  )
+  const failed = sources.filter(
+    (key) => state[key].status === 'failed' && state[key].items.length === 0,
+  )
   const history = allSales.filter((s) => String(s.customerId) === customerId)
   const byChannel = groupBy(
     sales.map((s) => ({ channel: s.channel ?? 'Not set', amount: s.total })),
     'channel',
   )
+
+  if (loading) return <Spinner label="Loading reports…" />
+  if (failed.length > 0)
+    return (
+      <div className="card">
+        <EmptyState
+          title="Reports could not be loaded"
+          text="Check your connection and try again."
+          action={
+            <button className="btn" onClick={() => failed.forEach((k) => dispatch(SOURCES[k]()))}>
+              Try again
+            </button>
+          }
+        />
+      </div>
+    )
 
   return (
     <div className="stack">

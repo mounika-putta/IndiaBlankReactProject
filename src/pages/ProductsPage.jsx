@@ -2,13 +2,18 @@ import { useCallback, useState } from 'react'
 import { useDispatch, useSelector } from 'react-redux'
 
 import AttachmentViewer from '@/components/AttachmentViewer'
-import { ChipGroup, EmptyState, Field } from '@/components/ui'
+import { BusyButton, ChipGroup, EmptyState, Field, Spinner } from '@/components/ui'
 import usePermissions from '@/hooks/usePermissions'
 import { money, uid } from '@/lib/format'
 import { IMAGE_TYPES, toProductImage } from '@/lib/images'
 import { isLowStock } from '@/lib/stock'
 import productService from '@/services/productService'
-import { adjustProductStock, removeProduct, saveProduct } from '@/store/slices/productSlice'
+import {
+  adjustProductStock,
+  fetchProducts,
+  removeProduct,
+  saveProduct,
+} from '@/store/slices/productSlice'
 import { saveSettings } from '@/store/slices/settingsSlice'
 
 const DIRECTIONS = ['Increase', 'Decrease']
@@ -38,15 +43,19 @@ function StockPanel({ product, onClose }) {
   const [note, setNote] = useState('')
   const [error, setError] = useState('')
   const [history, setHistory] = useState(null)
+  const [busy, setBusy] = useState(false)
+  const [loadingHistory, setLoadingHistory] = useState(false)
   const current = product.stock ?? 0
 
   const submit = (e) => {
     e.preventDefault()
+    if (busy) return
     const amount = Number(quantity)
     if (!Number.isInteger(amount) || amount <= 0)
       return setError('Enter a whole number greater than 0.')
     if (direction === 'Decrease' && amount > current) return setError(`Only ${current} in stock.`)
     setError('')
+    setBusy(true)
     dispatch(
       adjustProductStock({
         id: product.id,
@@ -57,13 +66,17 @@ function StockPanel({ product, onClose }) {
       .unwrap()
       .then(onClose)
       .catch(() => {}) // the error toast is shown by the ui slice
+      .finally(() => setBusy(false))
   }
 
-  const showHistory = () =>
+  const showHistory = () => {
+    setLoadingHistory(true)
     productService
       .movements(product.id)
       .then((rows) => setHistory(rows ?? []))
       .catch((e) => setError(e.message))
+      .finally(() => setLoadingHistory(false))
+  }
 
   return (
     <form className="card" onSubmit={submit} noValidate>
@@ -113,15 +126,17 @@ function StockPanel({ product, onClose }) {
         )}
       </Field>
       <div className="row">
-        <button className="btn" type="submit">
+        <BusyButton type="submit" busy={busy} busyText="Updating…">
           Update stock
-        </button>
-        <button className="btn btn-link" type="button" onClick={onClose}>
+        </BusyButton>
+        <button className="btn btn-link" type="button" disabled={busy} onClick={onClose}>
           Cancel
         </button>
       </div>
       <div className="history">
-        {history === null ? (
+        {loadingHistory ? (
+          <Spinner label="Loading stock history…" />
+        ) : history === null ? (
           <button className="btn btn-link" type="button" onClick={showHistory}>
             Show stock history
           </button>
@@ -152,7 +167,15 @@ export default function ProductsPage() {
   const canSwitch = can('team', 'edit') // module switches belong to the owner/admin
   const products = useSelector((s) => s.products.items)
   const settings = useSelector((s) => s.settings)
-  const onSettings = (changes) => dispatch(saveSettings({ changes }))
+  const status = useSelector((s) => s.products.status)
+  const loading = status === 'idle' || status === 'loading'
+  const [busy, setBusy] = useState(null) // 'save' | 'delete' while the server is working
+  const [readingImage, setReadingImage] = useState(false)
+  const [savingSettings, setSavingSettings] = useState(false)
+  const onSettings = (changes) => {
+    setSavingSettings(true)
+    dispatch(saveSettings({ changes })).finally(() => setSavingSettings(false))
+  }
   const [editing, setEditing] = useState(null)
   const [adjustingId, setAdjustingId] = useState(null)
   const [errors, setErrors] = useState({})
@@ -162,6 +185,7 @@ export default function ProductsPage() {
   const patch = (p) => setEditing((c) => (c ? { ...c, ...p } : c))
 
   const open = (product) => {
+    if (busy) return
     setErrors({})
     setAdjustingId(null)
     setEditing(product)
@@ -174,12 +198,15 @@ export default function ProductsPage() {
     const file = e.target.files[0]
     e.target.value = '' // so the same photo can be picked again
     if (!file) return
+    setReadingImage(true)
     try {
       const image = await toProductImage(file)
       patch({ image })
       setErrors((old) => ({ ...old, image: '' }))
     } catch (error) {
       setErrors((old) => ({ ...old, image: error.message }))
+    } finally {
+      setReadingImage(false)
     }
   }
 
@@ -192,7 +219,7 @@ export default function ProductsPage() {
 
   const submit = (e) => {
     e.preventDefault()
-    if (!editing) return
+    if (!editing || busy || readingImage) return
     if (!editing.name.trim()) {
       setErrors({ name: 'Product name is required.' })
       return
@@ -204,6 +231,7 @@ export default function ProductsPage() {
     }
     const item = { ...editing, name: editing.name.trim() }
     if (newlyTracked) item.stock = editing.stock ?? 0
+    setBusy('save')
     dispatch(saveProduct({ item, message: 'Product saved' }))
       .unwrap()
       .then(() => {
@@ -211,14 +239,17 @@ export default function ProductsPage() {
         setErrors({})
       })
       .catch(() => {}) // the error toast is shown by the ui slice
+      .finally(() => setBusy(null))
   }
 
   const remove = () => {
     if (!window.confirm(`Delete ${editing.name}?`)) return
+    setBusy('delete')
     dispatch(removeProduct({ id: editing.id, message: 'Product deleted' }))
       .unwrap()
       .then(() => setEditing(null))
       .catch(() => {})
+      .finally(() => setBusy(null))
   }
 
   return (
@@ -230,7 +261,7 @@ export default function ProductsPage() {
             <input
               type="checkbox"
               checked={settings.productList}
-              disabled={!canSwitch}
+              disabled={!canSwitch || savingSettings}
               onChange={(e) =>
                 onSettings({
                   productList: e.target.checked,
@@ -244,12 +275,13 @@ export default function ProductsPage() {
             <input
               type="checkbox"
               checked={settings.stockCounting}
-              disabled={!settings.productList || !canSwitch}
+              disabled={!settings.productList || !canSwitch || savingSettings}
               onChange={(e) => onSettings({ stockCounting: e.target.checked })}
             />
             Stock tracking
           </label>
           <span className="hint">Service business? Leave both off.</span>
+          {savingSettings && <Spinner label="Saving…" />}
         </div>
 
         <div className="card">
@@ -259,10 +291,26 @@ export default function ProductsPage() {
               text="You can still record sales, customers, income and expenses without products."
               action={
                 canSwitch && (
-                  <button className="btn" onClick={() => onSettings({ productList: true })}>
+                  <BusyButton
+                    busy={savingSettings}
+                    busyText="Switching on…"
+                    onClick={() => onSettings({ productList: true })}
+                  >
                     Switch on product list
-                  </button>
+                  </BusyButton>
                 )
+              }
+            />
+          ) : loading && products.length === 0 ? (
+            <Spinner label="Loading products…" />
+          ) : status === 'failed' && products.length === 0 ? (
+            <EmptyState
+              title="Products could not be loaded"
+              text="Check your connection and try again."
+              action={
+                <button className="btn" onClick={() => dispatch(fetchProducts())}>
+                  Try again
+                </button>
               }
             />
           ) : products.length === 0 ? (
@@ -335,6 +383,7 @@ export default function ProductsPage() {
                         <button
                           className="btn btn-link"
                           onClick={() => {
+                            if (busy) return
                             setEditing(null)
                             setAdjustingId(p.id)
                           }}
@@ -439,6 +488,7 @@ export default function ProductsPage() {
                   />
                 )}
               </Field>
+              {readingImage && <Spinner label="Preparing image…" />}
               {editing.image && (
                 <div className="row image-preview">
                   <img className="preview" src={editing.image} alt="Product preview" />
@@ -497,21 +547,34 @@ export default function ProductsPage() {
                 </>
               )}
               <div className="row">
-                <button className="btn" type="submit">
+                <BusyButton
+                  type="submit"
+                  busy={busy === 'save'}
+                  busyText="Saving…"
+                  disabled={!!busy || readingImage}
+                >
                   Save product
-                </button>
-                <button className="btn btn-link" type="button" onClick={() => setEditing(null)}>
+                </BusyButton>
+                <button
+                  className="btn btn-link"
+                  type="button"
+                  disabled={!!busy}
+                  onClick={() => setEditing(null)}
+                >
                   Cancel
                 </button>
                 {typeof editing.id === 'number' && can('products', 'delete') && (
-                  <button
-                    className="btn btn-link"
+                  <BusyButton
                     type="button"
+                    className="btn btn-link"
                     style={{ color: 'var(--red)' }}
+                    busy={busy === 'delete'}
+                    busyText="Deleting…"
+                    disabled={!!busy}
                     onClick={remove}
                   >
                     Delete
-                  </button>
+                  </BusyButton>
                 )}
               </div>
             </form>
