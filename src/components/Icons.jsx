@@ -61,3 +61,16 @@ export const UndoIcon = () => (
     <path d="M21 17a9 9 0 0 0-15-6.7L3 13" />
   </svg>
 )
+
+export const SaveIcon = () => (
+  <svg {...base} width={14} height={14}>
+    <path d="M5 3h11l3 3v15H5z" />
+    <path d="M8 3v6h8V3M8 21v-7h8v7" />
+  </svg>
+)
+
+export const CloseIcon = () => (
+  <svg {...base} width={14} height={14}>
+    <path d="M6 6l12 12M18 6L6 18" />
+  </svg>
+)

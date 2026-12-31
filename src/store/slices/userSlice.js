@@ -20,6 +20,12 @@ const userSlice = createSlice({
   reducers: {},
   extraReducers: (builder) => {
     builder
+      .addCase(fetchUsers.pending, (s) => {
+        s.status = 'loading'
+      })
+      .addCase(fetchUsers.rejected, (s) => {
+        s.status = 'ready'
+      })
       .addCase(fetchUsers.fulfilled, (s, a) => {
         s.items = a.payload
         s.status = 'ready'

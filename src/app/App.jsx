@@ -6,6 +6,7 @@ import { Toast } from '@/components/ui'
 import usePermissions from '@/hooks/usePermissions'
 import { navigate, useRoute } from '@/lib/router'
 import ActivatePage from '@/pages/ActivatePage'
+import BusinessesPage from '@/pages/BusinessesPage'
 import BusinessPage from '@/pages/BusinessPage'
 import { UNAUTHORIZED_EVENT } from '@/services/api'
 import ComingSoonPage from '@/pages/ComingSoonPage'
@@ -79,6 +80,7 @@ const SCREENS = {
   '/team': { title: 'Team & roles', section: 'team', page: <TeamPage /> },
   '/roles': { title: 'Role management', section: 'team', page: <RolesPage /> },
   '/users': { title: 'User management', section: 'team', page: <UsersPage /> },
+  '/tenants': { title: 'All businesses', page: <BusinessesPage /> },
   '/settings': { title: 'Settings & help', page: <SettingsPage /> },
 }
 

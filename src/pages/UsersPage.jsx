@@ -2,11 +2,10 @@ import { useState } from 'react'
 import { useDispatch, useSelector } from 'react-redux'
 
 import { BanIcon, EyeIcon, LockIcon, PencilIcon, PlusIcon, UndoIcon } from '@/components/Icons'
-import { ChipGroup, EmptyState, Field } from '@/components/ui'
+import { BusyButton, ChipGroup, EmptyState, Field, Spinner } from '@/components/ui'
 import usePermissions from '@/hooks/usePermissions'
 import { initials, uid } from '@/lib/format'
 import { uniqueRoles } from '@/lib/roles'
-import { SECTIONS } from '@/lib/sections'
 import { fetchRoles } from '@/store/slices/roleSlice'
 import { fetchAudit, fetchUsers, saveUser } from '@/store/slices/userSlice'
 
@@ -18,28 +17,23 @@ const blankUser = () => ({
   roleId: undefined,
   isActive: true,
   restrictedScreens: [],
+  grantedScreens: [],
 })
 
-/** What a role lets someone do on one screen, e.g. "View, Add, Edit". */
-const abilities = (perm) =>
-  ['view', 'add', 'edit', 'delete']
-    .filter((a) => perm?.[a])
-    .map((a) => a[0].toUpperCase() + a.slice(1))
-    .join(', ')
-
 /**
- * User Management (BRS 4, BR-14, BR-20): add people, give each one a role and choose which of the role's
- * screens they can open. The role is the ceiling: a screen can be switched off for one person, never added
- * beyond their role. Owner only; the API enforces the same rules.
+ * User Management (BRS 4, BR-14, BR-20): add people and give each one a role. Which screens a role or a
+ * person can open is set on Team & roles (Screen mapping). Owner only; the API enforces the same rules.
  */
 export default function UsersPage() {
   const dispatch = useDispatch()
   const { isOwner } = usePermissions()
   const roles = uniqueRoles(useSelector((s) => s.roles.items))
   const members = useSelector((s) => s.users.items)
-  // editor = { mode: 'view' | 'edit' | 'new', user, screens } where screens = sections switched on
+  // editor = { mode: 'view' | 'edit' | 'new', user }
   const [editor, setEditor] = useState(null)
   const [error, setError] = useState('')
+  const [saving, setSaving] = useState(false)
+  const loading = useSelector((s) => s.users.status === 'loading')
 
   if (!isOwner)
     return (
@@ -51,15 +45,6 @@ export default function UsersPage() {
 
   const assignable = roles.filter((r) => !r.locked)
   const roleOf = (id) => roles.find((r) => r.id === id)
-  /** Screens a role can open at all. */
-  const roleScreens = (roleId) =>
-    SECTIONS.map(([k]) => k).filter((k) => roleOf(roleId)?.permissions?.[k]?.view)
-  const screensFor = (u) => {
-    if (roleOf(u.roleId)?.locked) return roleScreens(u.roleId)
-    const off = new Set(u.restrictedScreens ?? [])
-    return roleScreens(u.roleId).filter((k) => !off.has(k))
-  }
-
   const refresh = () => {
     dispatch(fetchUsers())
     dispatch(fetchRoles())
@@ -68,24 +53,14 @@ export default function UsersPage() {
 
   const open = (mode, user) => {
     const copy = { ...user, password: '' }
-    setEditor({ mode, user: copy, screens: screensFor(copy) })
+    setEditor({ mode, user: copy })
     setError('')
   }
 
   const chooseRole = (name) => {
     const role = assignable.find((r) => r.name === name)
-    if (!role) return
-    // A new role starts with every screen that role has.
-    setEditor({ ...editor, user: { ...editor.user, roleId: role.id }, screens: roleScreens(role.id) })
+    if (role) setEditor({ ...editor, user: { ...editor.user, roleId: role.id } })
   }
-
-  const toggleScreen = (key) =>
-    setEditor({
-      ...editor,
-      screens: editor.screens.includes(key)
-        ? editor.screens.filter((k) => k !== key)
-        : [...editor.screens, key],
-    })
 
   const submit = (e) => {
     e.preventDefault()
@@ -100,10 +75,7 @@ export default function UsersPage() {
     if (!isNew && user.password && user.password.length < 8)
       return setError('A new password needs at least 8 characters.')
     if (!user.roleId) return setError('Choose a role.')
-    if (editor.screens.length === 0)
-      return setError('Leave at least one screen switched on, or deactivate the person instead.')
-    // Only screens the role already allows can be switched off for this person.
-    const restrictedScreens = roleScreens(user.roleId).filter((k) => !editor.screens.includes(k))
+    setSaving(true)
     dispatch(
       saveUser({
         item: {
@@ -111,7 +83,6 @@ export default function UsersPage() {
           name: user.name.trim(),
           contact: user.contact.trim(),
           password: user.password || undefined,
-          restrictedScreens,
         },
         message: isNew ? `${user.name.trim()} can now sign in` : 'User saved',
       }),
@@ -120,9 +91,10 @@ export default function UsersPage() {
       .then((saved) => {
         setError('')
         refresh()
-        setEditor({ mode: 'view', user: { ...saved, password: '' }, screens: screensFor(saved) })
+        setEditor({ mode: 'view', user: { ...saved, password: '' } })
       })
       .catch(() => {}) // the API's message is shown as a toast by the ui slice
+      .finally(() => setSaving(false))
   }
 
   const setActive = (m, isActive) =>
@@ -137,7 +109,6 @@ export default function UsersPage() {
   const isNew = editor?.mode === 'new'
   const editing = editor && editor.mode !== 'view'
   const isOwnerUser = current && roleOf(current.roleId)?.locked
-  const allowed = current ? roleScreens(current.roleId) : []
 
   return (
     <div className="rm">
@@ -155,7 +126,9 @@ export default function UsersPage() {
               <PlusIcon /> Add user
             </button>
           </header>
-          {members.length === 0 ? (
+          {loading ? (
+            <Spinner label="Loading people…" />
+          ) : members.length === 0 ? (
             <EmptyState title="No people yet" text="People load here once you are signed in." />
           ) : (
             <table className="table rm-table">
@@ -163,7 +136,6 @@ export default function UsersPage() {
                 <tr>
                   <th>Person</th>
                   <th className="rm-people-col">Role</th>
-                  <th className="rm-people-col">Screens</th>
                   <th className="rm-actions-col">Actions</th>
                 </tr>
               </thead>
@@ -202,11 +174,6 @@ export default function UsersPage() {
                             <span className="badge badge-grey">Deactivated</span>
                           </div>
                         )}
-                      </td>
-                      <td className="rm-people-col">
-                        <span className="rm-count">
-                          {screensFor(m).length} of {SECTIONS.length}
-                        </span>
                       </td>
                       <td className="rm-actions-col">
                         <div className="rm-actions">
@@ -256,12 +223,12 @@ export default function UsersPage() {
           )}
         </section>
 
-        {/* ------------------- Role and screens for one person ------------------- */}
+        {/* ------------------- Role for one person ------------------- */}
         <form className="card rm-card" onSubmit={submit} noValidate>
           {!current ? (
             <EmptyState
               title="Pick a person"
-              text="View someone to see their role and screens, or add a new user."
+              text="View someone to see their role, or add a new user."
             />
           ) : (
             <>
@@ -351,61 +318,6 @@ export default function UsersPage() {
                   {roleOf(current.roleId)?.description && (
                     <p className="hint">{roleOf(current.roleId).description}</p>
                   )}
-                  <p className="hint">
-                    Role can open {allowed.length} of {SECTIONS.length} screens.
-                  </p>
-                </div>
-              )}
-
-              <div className="um-screens-head">
-                <h3>Screens this person can open</h3>
-                <p className="hint">
-                  {isOwnerUser
-                    ? 'The Owner can open every screen.'
-                    : 'Screens come from the role. Untick a screen to switch it off for this person only.'}
-                </p>
-              </div>
-              {!current.roleId ? (
-                <p className="hint rm-note">Choose a role to see its screens.</p>
-              ) : (
-                <div className="rm-matrix-wrap">
-                  <table className="rm-matrix um-screens" aria-label="Screens">
-                    <thead>
-                      <tr>
-                        <th scope="col">Screen</th>
-                        <th scope="col">What the role allows</th>
-                        <th scope="col">Access</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {SECTIONS.map(([key, label]) => {
-                        const inRole = allowed.includes(key)
-                        return (
-                          <tr key={key}>
-                            <th scope="row">{label}</th>
-                            <td className="um-abilities">
-                              {inRole ? (
-                                abilities(roleOf(current.roleId)?.permissions?.[key])
-                              ) : (
-                                <span className="hint">Not in this role</span>
-                              )}
-                            </td>
-                            <td>
-                              <label className="rm-check">
-                                <input
-                                  type="checkbox"
-                                  disabled={!editing || !inRole || isOwnerUser}
-                                  checked={inRole && editor.screens.includes(key)}
-                                  onChange={() => toggleScreen(key)}
-                                  aria-label={`${label} screen`}
-                                />
-                              </label>
-                            </td>
-                          </tr>
-                        )
-                      })}
-                    </tbody>
-                  </table>
                 </div>
               )}
 
@@ -420,9 +332,9 @@ export default function UsersPage() {
                   <div className="row">
                     {editing ? (
                       <>
-                        <button className="btn" type="submit">
+                        <BusyButton className="btn" type="submit" busy={saving} busyText="Saving…">
                           {isNew ? 'Create user' : 'Save changes'}
-                        </button>
+                        </BusyButton>
                         <button
                           className="btn btn-ghost"
                           type="button"

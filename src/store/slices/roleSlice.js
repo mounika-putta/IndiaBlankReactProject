@@ -25,6 +25,12 @@ const roleSlice = createSlice({
   reducers: {},
   extraReducers: (builder) => {
     builder
+      .addCase(fetchRoles.pending, (s) => {
+        s.status = 'loading'
+      })
+      .addCase(fetchRoles.rejected, (s) => {
+        s.status = 'ready'
+      })
       .addCase(fetchRoles.fulfilled, (s, a) => {
         s.items = a.payload
         s.status = 'ready'

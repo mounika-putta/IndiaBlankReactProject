@@ -14,6 +14,7 @@ const NAV = [
   { path: '/products', label: 'Products & Stock', icon: 'P', module: 'productList' },
   { path: '/reports', label: 'Reports', icon: 'R' },
   { path: '/team', label: 'Team & Roles', icon: 'T' },
+  { path: '/tenants', label: 'All Businesses', icon: 'B', platformOnly: true },
   {
     // Dropdown: roles and the people who hold them (Owner only; the API enforces the same rule).
     key: 'user-management',
@@ -38,11 +39,12 @@ export default function AppShell({ route, title, action, children }) {
   const settings = useSelector((s) => s.settings)
   const onSignOut = () => dispatch(logoutUser()).then(() => navigate('/login'))
   // Modules switched off are hidden from navigation (BR-17).
-  const { can, isOwner } = usePermissions()
+  const { can, isOwner, isPlatformOwner } = usePermissions()
   // Hide switched-off modules (BR-17) and sections the role cannot open (BR-20).
   const items = NAV.filter((i) => {
     if (i.module === 'productList' && !settings.productList) return false
     if (i.module === 'quotes' && !settings.quotesModule) return false
+    if (i.platformOnly) return isPlatformOwner
     if (i.ownerOnly) return isOwner // User Management is for the Owner only
     return can(i.path.slice(1))
   })

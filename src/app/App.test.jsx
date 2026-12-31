@@ -102,6 +102,7 @@ const ROLES = [
 /** Minimal stand-in for the SMME API. */
 function mockApi({ login = owner } = {}) {
   const calls = []
+  const roleList = [...ROLES] // roles added during a test come back on the next load, like the real API
   vi.stubGlobal(
     'fetch',
     vi.fn(async (url, init = {}) => {
@@ -149,7 +150,7 @@ function mockApi({ login = owner } = {}) {
         })
       if (path === '/sales') return json(SALES)
       if (path === '/quotes') return json(DOCS)
-      if (path === '/roles' && method === 'GET') return json(ROLES)
+      if (path === '/roles' && method === 'GET') return json(roleList)
       if (path === '/users' && method === 'GET')
         return json([
           {
@@ -161,11 +162,16 @@ function mockApi({ login = owner } = {}) {
             isActive: true,
             restrictedScreens: [],
           },
+          { id: 5, name: 'Sam', contact: 'sam@x.co', roleId: 2, role: 'Cashier', isActive: true, restrictedScreens: [] },
         ])
       if (path === '/users' && method === 'POST')
         return json({ ...JSON.parse(init.body), id: 20, role: 'Cashier', password: undefined })
-      if (path === '/roles' && method === 'POST')
-        return json({ ...JSON.parse(init.body), id: 9, people: 0, locked: false })
+      if (path === '/roles' && method === 'POST') {
+        const added = { ...JSON.parse(init.body), id: 9, people: 0, locked: false }
+        roleList.unshift(added)
+        return json(added)
+      }
+      if (path.startsWith('/roles/') && method === 'PUT') return json({ ...JSON.parse(init.body), people: 0 })
       if (path.startsWith('/roles/') && method === 'DELETE')
         return new Response(null, { status: 204 })
       if (path === '/quotes/7/payments' && method === 'POST') {
@@ -198,6 +204,17 @@ function mockApi({ login = owner } = {}) {
         calls.push(sent)
         return json({ ...sent, id: 9, attachments: [] })
       }
+      if (path === '/platform/businesses' && method === 'GET')
+        return json([
+          { id: 13, name: 'Mounika Bakes', users: 2, activeUsers: 2, roles: 3, customers: 4, products: 1, sales: 7, quotes: 0 },
+        ])
+      if (path === '/platform/businesses/13')
+        return json({
+          summary: { id: 13, name: 'Mounika Bakes', users: 2, activeUsers: 2, roles: 3, customers: 4, products: 1, sales: 7, quotes: 0 },
+          users: [{ id: 14, name: 'Mounika', contact: 'm@x.co', role: 'Tenant', isActive: true, screens: ['sales'] }],
+          roles: [],
+          activity: [],
+        })
       return json([])
     }),
   )
@@ -578,7 +595,7 @@ describe('App', () => {
     expect(calls).toContain('POST /roles')
     // Delete.
     vi.stubGlobal('confirm', () => true)
-    fireEvent.click(screen.getByRole('button', { name: 'Delete Stock helper role' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Delete Stock helper role' })) // the list shows a loader first
     await screen.findByText('Role deleted')
     expect(calls).toContain('DELETE /roles/9') // the role just added is listed first
   })
@@ -593,7 +610,7 @@ describe('App', () => {
     expect(within(nav).queryByRole('button', { name: /User Management/ })).toBeNull()
   })
 
-  it('User Management: adds a user with a role and switches one of the role screens off', async () => {
+  it('User Management: adds a user with a role (screens are mapped on Team & roles)', async () => {
     const calls = mockApi()
     renderApp()
     signIn()
@@ -609,15 +626,61 @@ describe('App', () => {
     })
     fireEvent.change(screen.getByLabelText('Starting password'), { target: { value: 'secret123' } })
     fireEvent.click(screen.getByRole('button', { name: 'Cashier' }))
-    // The Cashier role allows Sales and Customers only; other screens cannot be ticked.
-    expect(screen.getByLabelText('Sales screen')).toBeChecked()
-    expect(screen.getByLabelText('Dashboard screen')).toBeDisabled()
-    fireEvent.click(screen.getByLabelText('Customers screen')) // switch Customers off for this person
+    // Screens are no longer chosen here; they are mapped on Team & roles.
+    expect(screen.queryByLabelText('Sales screen')).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: 'Create user' }))
     await screen.findByText('Sam Cashier can now sign in')
     const body = calls.bodies['POST /users']
     expect(body.roleId).toBe(2)
-    expect(body.restrictedScreens).toEqual(['customers'])
+  })
+
+  it('Team & roles no longer shows a Manage roles button', async () => {
+    const calls = mockApi()
+    renderApp()
+    signIn()
+    fireEvent.click(await screen.findByRole('button', { name: 'Go to dashboard →' }))
+    await screen.findByRole('heading', { name: 'Dashboard' })
+    const nav = within(screen.getByRole('navigation', { name: 'Main' }))
+    fireEvent.click(nav.getByRole('link', { name: 'Team & Roles' }))
+    await screen.findByRole('heading', { name: 'Team members' })
+    expect(screen.queryByText('Manage roles')).toBeNull()
+    expect(screen.queryByText('Manage users')).toBeNull()
+    // Screens are mapped to a role right here.
+    fireEvent.change(await screen.findByLabelText('Select Role'), { target: { value: '2' } })
+    fireEvent.click(screen.getByLabelText('Reports access'))
+    fireEvent.click(screen.getByRole('button', { name: 'Save Changes' }))
+    await screen.findByText('Screen mapping saved for Cashier')
+    expect(calls).toContain('PUT /roles/2')
+    // Switch to a person: their screens load, and a personal change is saved for them only.
+    fireEvent.click(screen.getByRole('button', { name: 'Users' }))
+    fireEvent.change(await screen.findByLabelText('Select User'), { target: { value: '5' } })
+    expect(screen.getByLabelText('Sales access')).toBeChecked() // from the Cashier role
+    fireEvent.click(screen.getByLabelText('Reports access')) // extra screen for Sam only
+    fireEvent.click(screen.getByRole('button', { name: 'Save Changes' }))
+    await screen.findByText('Screen mapping saved for Sam')
+    expect(calls.bodies['PUT /users/5'].grantedScreens).toEqual(['reports'])
+  })
+
+  it('shows All Businesses to the platform Owner only, read only', async () => {
+    mockApi({ login: { ...owner, user: { ...owner.user, isPlatformOwner: true } } })
+    renderApp()
+    signIn()
+    fireEvent.click(await screen.findByRole('button', { name: 'Go to dashboard →' }))
+    await screen.findByRole('heading', { name: 'Dashboard' })
+    const nav = within(screen.getByRole('navigation', { name: 'Main' }))
+    fireEvent.click(nav.getByRole('link', { name: 'All Businesses' }))
+    expect(await screen.findByText('Mounika Bakes')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'View Mounika Bakes' }))
+    expect(await screen.findByText('m@x.co')).toBeInTheDocument()
+  })
+
+  it('does not show All Businesses to a business owner', async () => {
+    mockApi()
+    renderApp()
+    signIn()
+    fireEvent.click(await screen.findByRole('button', { name: 'Go to dashboard →' }))
+    await screen.findByRole('heading', { name: 'Dashboard' })
+    expect(within(screen.getByRole('navigation', { name: 'Main' })).queryByRole('link', { name: 'All Businesses' })).toBeNull()
   })
 
   it('User Management refuses a user with no role', async () => {

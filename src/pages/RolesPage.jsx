@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { useDispatch, useSelector } from 'react-redux'
 
 import { EyeIcon, LockIcon, PencilIcon, PlusIcon, TrashIcon } from '@/components/Icons'
-import { EmptyState, Field } from '@/components/ui'
+import { BusyButton, EmptyState, Field, Spinner } from '@/components/ui'
 import usePermissions from '@/hooks/usePermissions'
 import { initials, uid } from '@/lib/format'
 import { roleKey, uniqueRoles } from '@/lib/roles'
@@ -34,6 +34,9 @@ export default function RolesPage() {
   // editor = { mode: 'view' | 'edit' | 'new', role }
   const [editor, setEditor] = useState(null)
   const [nameError, setNameError] = useState('')
+  const [saving, setSaving] = useState(false)
+  const rolesLoading = useSelector((s) => s.roles.status === 'loading')
+  const peopleLoading = useSelector((s) => s.users.status === 'loading')
 
   if (!isOwner)
     return (
@@ -83,6 +86,7 @@ export default function RolesPage() {
     if (allRoles.some((r) => r.id !== role.id && roleKey(r.name) === roleKey(name)))
       return setNameError(`A role called "${name}" already exists. Choose a different name.`)
     const isNew = editor.mode === 'new'
+    setSaving(true)
     dispatch(
       saveRole({
         item: { ...role, name: role.name.trim(), description: role.description?.trim() },
@@ -94,8 +98,11 @@ export default function RolesPage() {
         setEditor({ mode: 'view', role: saved })
         setNameError('')
         dispatch(fetchAudit())
+        // Reload the list; it shows a loader until the data is back.
+        return Promise.all([dispatch(fetchRoles()), dispatch(fetchUsers())])
       })
       .catch(() => {}) // the error toast is shown by the ui slice
+      .finally(() => setSaving(false))
   }
 
   const remove = (role) => {
@@ -136,7 +143,9 @@ export default function RolesPage() {
               <PlusIcon /> Add role
             </button>
           </header>
-          {roles.length === 0 ? (
+          {rolesLoading ? (
+            <Spinner label="Loading roles…" />
+          ) : roles.length === 0 ? (
             <EmptyState title="No roles yet" text="Roles load here once you are signed in." />
           ) : (
             <table className="table rm-table">
@@ -321,9 +330,9 @@ export default function RolesPage() {
                       </button>
                     ) : (
                       <>
-                        <button className="btn" type="submit">
+                        <BusyButton className="btn" type="submit" busy={saving} busyText="Saving…">
                           Save role
-                        </button>
+                        </BusyButton>
                         <button
                           className="btn btn-ghost"
                           type="button"
@@ -360,10 +369,13 @@ export default function RolesPage() {
           <div>
             <h2 id="rm-assign-title">Assign roles to people</h2>
             <p className="hint">
-              Choose which role each person has. To add someone new, use Team &amp; roles.
+              Choose which role each person has. To add someone new, use Users.
             </p>
           </div>
         </header>
+        {peopleLoading ? (
+          <Spinner label="Loading people…" />
+        ) : (
         <table className="table rm-table">
           <thead>
             <tr>
@@ -415,6 +427,7 @@ export default function RolesPage() {
             ))}
           </tbody>
         </table>
+        )}
       </section>
     </div>
   )

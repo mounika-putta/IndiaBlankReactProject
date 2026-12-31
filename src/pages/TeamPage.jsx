@@ -1,6 +1,8 @@
 import { useEffect } from 'react'
 import { useDispatch, useSelector } from 'react-redux'
 
+import AccessManagement from '@/components/AccessManagement'
+import { Spinner } from '@/components/ui'
 import usePermissions from '@/hooks/usePermissions'
 import { uniqueRoles } from '@/lib/roles'
 import { fetchAudit, fetchUsers, saveUser } from '@/store/slices/userSlice'
@@ -12,38 +14,32 @@ export default function TeamPage() {
   const roles = uniqueRoles(useSelector((s) => s.roles.items))
   const members = useSelector((s) => s.users.items)
   const audit = useSelector((s) => s.users.audit)
+  const loading = useSelector((s) => s.users.status === 'loading' || s.roles.status === 'loading')
   useEffect(() => {
     dispatch(fetchAudit())
   }, [dispatch])
 
   return (
     <div className="stack">
-      <div className="card">
-        <div className="row-between" style={{ flexWrap: 'wrap', gap: 8 }}>
-          <div>
-            <h2 style={{ margin: 0 }}>Roles</h2>
-            <p className="hint" style={{ margin: '4px 0 0' }}>
-              {roles.map((r) => `${r.name} (${r.people})`).join(' · ') || 'Loading roles…'}
-            </p>
-          </div>
-          {isOwner && (
-            <a className="btn btn-soft" href="#/roles">
-              Manage roles
-            </a>
-          )}
+      {isOwner ? (
+        <AccessManagement />
+      ) : (
+        <div className="card">
+          <h2 style={{ margin: 0 }}>Roles</h2>
+          <p className="hint" style={{ margin: '4px 0 0' }}>
+            {roles.map((r) => `${r.name} (${r.people})`).join(' · ') || 'Loading roles…'}
+          </p>
         </div>
-      </div>
+      )}
 
       <div className="two-col">
         <div className="card">
           <div className="row-between" style={{ marginBottom: 8 }}>
             <h2 style={{ margin: 0 }}>Team members</h2>
-            {isOwner && (
-              <a className="btn btn-soft" href="#/users">
-                Manage users
-              </a>
-            )}
           </div>
+          {loading ? (
+            <Spinner label="Loading team…" />
+          ) : (
           <table className="table responsive">
             <thead>
               <tr>
@@ -92,6 +88,7 @@ export default function TeamPage() {
               ))}
             </tbody>
           </table>
+          )}
         </div>
 
         <aside className="stack">
