@@ -3,12 +3,13 @@ import { useDispatch, useSelector } from 'react-redux'
 
 import AccessManagement from '@/components/AccessManagement'
 import { Spinner } from '@/components/ui'
+import PlatformTenantView from '@/components/PlatformTenantView'
 import usePermissions from '@/hooks/usePermissions'
 import { uniqueRoles } from '@/lib/roles'
 import { fetchAudit, fetchUsers, saveUser } from '@/store/slices/userSlice'
 
 /** Roles (View / Add / Edit / Delete per section, BRS 17.10), team members and recent activity. */
-export default function TeamPage() {
+function TeamPageOwn() {
   const dispatch = useDispatch()
   const { can, isOwner } = usePermissions() // roles are the Owner's to manage and assign
   const roles = uniqueRoles(useSelector((s) => s.roles.items))
@@ -111,4 +112,10 @@ export default function TeamPage() {
       </div>
     </div>
   )
+}
+
+/** The platform Owner has no business of their own: they browse every business instead. */
+export default function TeamPage() {
+  const { isPlatformOwner } = usePermissions()
+  return isPlatformOwner ? <PlatformTenantView view="team" /> : <TeamPageOwn />
 }

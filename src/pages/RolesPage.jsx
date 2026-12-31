@@ -3,6 +3,7 @@ import { useDispatch, useSelector } from 'react-redux'
 
 import { EyeIcon, LockIcon, PencilIcon, PlusIcon, TrashIcon } from '@/components/Icons'
 import { BusyButton, EmptyState, Field, Spinner } from '@/components/ui'
+import PlatformTenantView from '@/components/PlatformTenantView'
 import usePermissions from '@/hooks/usePermissions'
 import { initials, uid } from '@/lib/format'
 import { roleKey, uniqueRoles } from '@/lib/roles'
@@ -25,7 +26,7 @@ const blankRole = () => ({
  * View / Add / Edit / Delete matrix per section, and assign roles to people. Owner only.
  * Uses the same API, store slices and look as the rest of the app.
  */
-export default function RolesPage() {
+function RolesPageOwn() {
   const dispatch = useDispatch()
   const { isOwner } = usePermissions()
   const allRoles = useSelector((s) => s.roles.items)
@@ -431,4 +432,10 @@ export default function RolesPage() {
       </section>
     </div>
   )
+}
+
+/** The platform Owner has no business of their own: they browse every business instead. */
+export default function RolesPage() {
+  const { isPlatformOwner } = usePermissions()
+  return isPlatformOwner ? <PlatformTenantView view="team" /> : <RolesPageOwn />
 }

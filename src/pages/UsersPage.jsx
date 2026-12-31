@@ -3,6 +3,7 @@ import { useDispatch, useSelector } from 'react-redux'
 
 import { BanIcon, EyeIcon, LockIcon, PencilIcon, PlusIcon, UndoIcon } from '@/components/Icons'
 import { BusyButton, ChipGroup, EmptyState, Field, Spinner } from '@/components/ui'
+import PlatformTenantView from '@/components/PlatformTenantView'
 import usePermissions from '@/hooks/usePermissions'
 import { initials, uid } from '@/lib/format'
 import { uniqueRoles } from '@/lib/roles'
@@ -24,7 +25,7 @@ const blankUser = () => ({
  * User Management (BRS 4, BR-14, BR-20): add people and give each one a role. Which screens a role or a
  * person can open is set on Team & roles (Screen mapping). Owner only; the API enforces the same rules.
  */
-export default function UsersPage() {
+function UsersPageOwn() {
   const dispatch = useDispatch()
   const { isOwner } = usePermissions()
   const roles = uniqueRoles(useSelector((s) => s.roles.items))
@@ -361,4 +362,10 @@ export default function UsersPage() {
       </div>
     </div>
   )
+}
+
+/** The platform Owner has no business of their own: they browse every business instead. */
+export default function UsersPage() {
+  const { isPlatformOwner } = usePermissions()
+  return isPlatformOwner ? <PlatformTenantView view="users" /> : <UsersPageOwn />
 }

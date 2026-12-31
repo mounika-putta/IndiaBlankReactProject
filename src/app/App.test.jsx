@@ -672,6 +672,18 @@ describe('App', () => {
     expect(await screen.findByText('m@x.co')).toBeInTheDocument()
   })
 
+  it('platform Owner sees every business on Team & roles instead of a workspace of their own', async () => {
+    mockApi({ login: { ...owner, user: { ...owner.user, isPlatformOwner: true } } })
+    renderApp()
+    signIn()
+    fireEvent.click(await screen.findByRole('button', { name: 'Go to dashboard →' }))
+    await screen.findByRole('heading', { name: 'Dashboard' })
+    fireEvent.click(within(screen.getByRole('navigation', { name: 'Main' })).getByRole('link', { name: 'Team & Roles' }))
+    fireEvent.change(await screen.findByLabelText('Select Business'), { target: { value: '13' } })
+    expect(await screen.findByText('m@x.co')).toBeInTheDocument()
+    expect(screen.queryByLabelText('Select Role')).toBeNull() // no editing of someone else's business
+  })
+
   it('does not show All Businesses to a business owner', async () => {
     mockApi()
     renderApp()
