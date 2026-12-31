@@ -202,7 +202,7 @@ export default function SettingsPage() {
         <div className="card">
           <h2>Help & support</h2>
           <p className="hint">
-            Need a hand? Email support@smme-manager.example or check the quick tips on each screen.
+            Need a hand? Email support@itsa.co.za or check the quick tips on each screen.
           </p>
         </div>
       </aside>

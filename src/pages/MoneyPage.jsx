@@ -2,15 +2,23 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useDispatch, useSelector } from 'react-redux'
 
 import AttachmentViewer from '@/components/AttachmentViewer'
-import { ChipGroup, EmptyState, Field, PeriodChips, StatCard } from '@/components/ui'
+import {
+  BusyButton,
+  ChipGroup,
+  EmptyState,
+  Field,
+  PeriodChips,
+  Spinner,
+  StatCard,
+} from '@/components/ui'
 import usePermissions from '@/hooks/usePermissions'
 import { ACCEPT, attachmentError, fileSize, toPending } from '@/lib/attachments'
 import { money, shortDate, todayIso, uid } from '@/lib/format'
 import { PERIODS, downloadCsv, inPeriod, sum } from '@/lib/period'
 import expenseService from '@/services/expenseService'
 import incomeService from '@/services/incomeService'
-import { removeExpense, saveExpense } from '@/store/slices/expenseSlice'
-import { removeIncome, saveIncome } from '@/store/slices/incomeSlice'
+import { fetchExpenses, removeExpense, saveExpense } from '@/store/slices/expenseSlice'
+import { fetchIncome, removeIncome, saveIncome } from '@/store/slices/incomeSlice'
 
 const METHODS = ['Cash', 'EFT', 'Card', 'Other']
 const CATEGORIES = {
@@ -70,9 +78,15 @@ export default function MoneyPage({ kind }) {
     window.location.hash.includes('new=1') && can(kind, 'add') ? blank(kind) : null,
   )
   const [errors, setErrors] = useState({})
+  const [busy, setBusy] = useState(null) // 'save' | 'delete' while the server is working
+  const [attaching, setAttaching] = useState(false) // picked files are being read
+  const status = useSelector((s) => s[kind].status)
 
   const isIncome = kind === 'income'
   const list = isIncome ? income : expenses
+  const loading = status === 'idle' || status === 'loading'
+  const waiting = loading && list.length === 0
+  const figure = (value) => (waiting ? '…' : money(value))
   const service = isIncome ? incomeService : expenseService
   const inRange = useCallback(
     (x) =>
@@ -99,13 +113,15 @@ export default function MoneyPage({ kind }) {
   const editingId = typeof draft?.id === 'number' ? draft.id : null
   const historyKey = `${kind}-${editingId}`
   const history = editingId !== null && loaded.key === historyKey ? loaded.rows : []
+  const loadingHistory = editingId !== null && loaded.key !== historyKey
   useEffect(() => {
     if (editingId === null) return
     let stale = false
     service
       .history(editingId)
       .then((rows) => !stale && setLoaded({ key: historyKey, rows: rows ?? [] }))
-      .catch(() => {}) // history is extra information; the form works without it
+      // History is extra information; the form works without it.
+      .catch(() => !stale && setLoaded({ key: historyKey, rows: [] }))
     return () => {
       stale = true
     }
@@ -114,6 +130,7 @@ export default function MoneyPage({ kind }) {
   const patch = (p) => setDraft((d) => ({ ...d, ...p }))
   const submit = (e) => {
     e.preventDefault()
+    if (busy || attaching) return
     const next = {}
     if (!(Number(draft.amount) > 0)) next.amount = 'Enter an amount greater than 0.'
     if (!draft.description.trim())
@@ -130,6 +147,7 @@ export default function MoneyPage({ kind }) {
         .map(({ fileName, contentType, data }) => ({ fileName, contentType, data })),
     }
     const editing = typeof draft.id === 'number'
+    setBusy('save')
     dispatch(
       (isIncome ? saveIncome : saveExpense)({
         item,
@@ -139,10 +157,11 @@ export default function MoneyPage({ kind }) {
       .unwrap()
       .then(() => setDraft(null))
       .catch(() => {}) // the error toast is shown by the ui slice
+      .finally(() => setBusy(null))
   }
 
   const openEntry = (x) => {
-    if (!can(kind, 'edit')) return
+    if (busy || !can(kind, 'edit')) return
     setErrors({})
     setDraft({
       ...x,
@@ -153,6 +172,7 @@ export default function MoneyPage({ kind }) {
   }
 
   const startNew = () => {
+    if (busy) return
     setErrors({})
     setDraft(blank(kind))
   }
@@ -164,8 +184,15 @@ export default function MoneyPage({ kind }) {
     const problem = attachmentError(files, draft.attachments)
     setErrors((old) => ({ ...old, attachments: problem }))
     if (problem) return
-    const added = await Promise.all(files.map(toPending))
-    setDraft((d) => d && { ...d, attachments: [...d.attachments, ...added] })
+    setAttaching(true)
+    try {
+      const added = await Promise.all(files.map(toPending))
+      setDraft((d) => d && { ...d, attachments: [...d.attachments, ...added] })
+    } catch {
+      setErrors((old) => ({ ...old, attachments: 'That file could not be read.' }))
+    } finally {
+      setAttaching(false)
+    }
   }
 
   const removeFile = (file) => {
@@ -189,10 +216,12 @@ export default function MoneyPage({ kind }) {
 
   const remove = () => {
     if (!window.confirm('Delete this entry?')) return
+    setBusy('delete')
     dispatch((isIncome ? removeIncome : removeExpense)({ id: draft.id, message: 'Entry deleted' }))
       .unwrap()
       .then(() => setDraft(null))
       .catch(() => {})
+      .finally(() => setBusy(null))
   }
 
   const download = () => {
@@ -244,7 +273,7 @@ export default function MoneyPage({ kind }) {
           </a>
         </div>
         <div className="row">
-          <button className="btn btn-ghost" onClick={download}>
+          <button className="btn btn-ghost" onClick={download} disabled={loading}>
             Download summary
           </button>
           {can(kind, 'add') && (
@@ -283,11 +312,11 @@ export default function MoneyPage({ kind }) {
         </div>
       )}
       <div className="stat-row">
-        <StatCard tone="green" label="Total income" value={money(totalIn)} />
-        <StatCard tone="orange" label="Total expenses" value={money(totalOut)} />
+        <StatCard tone="green" label="Total income" value={figure(totalIn)} />
+        <StatCard tone="orange" label="Total expenses" value={figure(totalOut)} />
         <StatCard
           label="Income less expenses"
-          value={money(totalIn - totalOut)}
+          value={figure(totalIn - totalOut)}
           note="Based on recorded entries – not audited profit"
         />
       </div>
@@ -311,7 +340,22 @@ export default function MoneyPage({ kind }) {
               </button>
             ))}
           </fieldset>
-          {filtered.length === 0 ? (
+          {waiting ? (
+            <Spinner label={isIncome ? 'Loading income…' : 'Loading expenses…'} />
+          ) : status === 'failed' && list.length === 0 ? (
+            <EmptyState
+              title={isIncome ? 'Income could not be loaded' : 'Expenses could not be loaded'}
+              text="Check your connection and try again."
+              action={
+                <button
+                  className="btn"
+                  onClick={() => dispatch(isIncome ? fetchIncome() : fetchExpenses())}
+                >
+                  Try again
+                </button>
+              }
+            />
+          ) : filtered.length === 0 ? (
             <EmptyState
               title={isIncome ? 'No income for this period' : 'No expenses for this period'}
               text="You can record this without any sales, products or invoices."
@@ -550,6 +594,7 @@ export default function MoneyPage({ kind }) {
                 />
               )}
             </Field>
+            {attaching && <Spinner label="Adding files…" />}
             {draft.attachments.length > 0 && (
               <ul className="file-list" aria-label="Attached files">
                 {draft.attachments.map((f) => (
@@ -587,23 +632,38 @@ export default function MoneyPage({ kind }) {
               )}
             </Field>
             <div className="row">
-              <button className={`btn ${isIncome ? 'btn-green' : 'btn-orange'}`} type="submit">
+              <BusyButton
+                type="submit"
+                className={`btn ${isIncome ? 'btn-green' : 'btn-orange'}`}
+                busy={busy === 'save'}
+                busyText="Saving…"
+                disabled={!!busy || attaching}
+              >
                 {isIncome ? 'Save income' : 'Save expense'}
-              </button>
-              <button className="btn btn-link" type="button" onClick={() => setDraft(null)}>
+              </BusyButton>
+              <button
+                className="btn btn-link"
+                type="button"
+                disabled={!!busy}
+                onClick={() => setDraft(null)}
+              >
                 Cancel
               </button>
               {typeof draft.id === 'number' && can(kind, 'delete') && (
-                <button
-                  className="btn btn-link"
+                <BusyButton
                   type="button"
+                  className="btn btn-link"
                   style={{ color: 'var(--red)' }}
+                  busy={busy === 'delete'}
+                  busyText="Deleting…"
+                  disabled={!!busy}
                   onClick={remove}
                 >
                   Delete
-                </button>
+                </BusyButton>
               )}
             </div>
+            {loadingHistory && <Spinner label="Loading history…" />}
             {history.length > 0 && (
               <div className="history">
                 <h3>Activity history</h3>

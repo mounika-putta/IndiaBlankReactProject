@@ -261,8 +261,6 @@ describe('App', () => {
     expect(screen.getByText('Please enter a password.')).toBeInTheDocument()
     expect(screen.getByText('Please confirm your password.')).toBeInTheDocument()
     expect(screen.getAllByRole('alert')).toHaveLength(4)
-    for (const label of [/Business/, /VAT number/, /registration number/])
-      expect(screen.queryByLabelText(label)).not.toBeInTheDocument()
   })
 
   it('rejects badly formatted values and asks a mobile registrant for an email', () => {
@@ -755,5 +753,40 @@ describe('App', () => {
     expect(await screen.findByText(/Let’s get you started/)).toBeInTheDocument()
     expect(calls.find((c) => typeof c === 'object')).toMatchObject({ name: 'Thandi Cakes' })
     expect(calls).toContain('GET /customers')
+  })
+
+  it('sends the business details with the registration and requires a name for them', async () => {
+    mockApi()
+    const base = globalThis.fetch
+    let sent
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url, init = {}) => {
+        if (new URL(url).pathname === '/api/auth/register') sent = JSON.parse(init.body)
+        return base(url, init)
+      }),
+    )
+    window.location.hash = '#/register'
+    renderApp()
+    const type = (label, value) =>
+      fireEvent.change(screen.getByLabelText(label), { target: { value } })
+    type('Full name', 'Thandi Mokoena')
+    type('Email address or mobile number', 'thandi@email.co.za')
+    type('Password', 'Str0ng!pass')
+    type('Confirm password', 'Str0ng!pass')
+    type('VAT number', '4123456789')
+    fireEvent.click(screen.getByRole('button', { name: 'Create account' }))
+    expect(screen.getByText(/Enter your business name, or leave/)).toBeInTheDocument()
+    expect(sent).toBeUndefined()
+
+    type('Business name', 'Thandi Bakes')
+    fireEvent.click(screen.getByRole('button', { name: 'Food' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Create account' }))
+    await screen.findByRole('heading', { name: 'Check your email' })
+    expect(sent).toMatchObject({
+      businessName: 'Thandi Bakes',
+      businessType: 'Food',
+      vatNumber: '4123456789',
+    })
   })
 })

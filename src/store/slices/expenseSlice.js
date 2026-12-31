@@ -31,6 +31,12 @@ const expenseSlice = createSlice({
   reducers: {},
   extraReducers: (builder) => {
     builder
+      .addCase(fetchExpenses.pending, (s) => {
+        s.status = 'loading'
+      })
+      .addCase(fetchExpenses.rejected, (s) => {
+        s.status = 'failed'
+      })
       .addCase(fetchExpenses.fulfilled, (s, a) => {
         s.items = a.payload
         s.status = 'ready'

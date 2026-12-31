@@ -1751,6 +1751,7 @@ img.logo-mark {
   }
 }
 
+
 /* ---- Screen mapping (Team & roles) ---- */
 .sm-picker { margin-top: 14px; max-width: 380px; }
 .sm-picker label { display: block; margin-bottom: 6px; }
@@ -1772,3 +1773,52 @@ img.logo-mark {
 .sm-actions .btn { display: inline-flex; align-items: center; gap: 8px; }
 .sm-save { background: var(--green); border-color: var(--green); color: #fff; }
 .sm-save:hover { background: #15803d; border-color: #15803d; }
+
+/* ---------- Registration: account and business side by side ---------- */
+.auth-wide {
+  grid-template-columns: minmax(280px, 1fr) 2.6fr;
+}
+.auth-wide .auth-brand {
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  padding: 40px;
+}
+.auth-wide .auth-card {
+  max-width: 960px;
+  padding: 32px;
+}
+.register-columns {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  column-gap: 32px;
+  align-items: start;
+}
+.register-columns > section {
+  min-width: 0;
+}
+.form-section {
+  font-size: 15px;
+  color: var(--primary-dark);
+  border-bottom: 1px solid var(--border);
+  padding-bottom: 6px;
+  margin: 8px 0 16px;
+}
+@media (max-width: 1100px) {
+  .register-columns {
+    grid-template-columns: 1fr;
+  }
+}
+@media (max-width: 768px) {
+  .auth-wide {
+    grid-template-columns: 1fr;
+  }
+  .auth-wide .auth-brand {
+    position: static;
+    height: auto;
+  }
+  .auth-wide .auth-card {
+    padding: 20px;
+  }
+}
+

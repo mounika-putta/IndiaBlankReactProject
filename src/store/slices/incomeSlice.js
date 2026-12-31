@@ -31,6 +31,12 @@ const incomeSlice = createSlice({
   reducers: {},
   extraReducers: (builder) => {
     builder
+      .addCase(fetchIncome.pending, (s) => {
+        s.status = 'loading'
+      })
+      .addCase(fetchIncome.rejected, (s) => {
+        s.status = 'failed'
+      })
       .addCase(fetchIncome.fulfilled, (s, a) => {
         s.items = a.payload
         s.status = 'ready'

@@ -1,6 +1,6 @@
-export default function AuthLayout({ footnote, children }) {
+export default function AuthLayout({ footnote, wide, children }) {
   return (
-    <div className="auth">
+    <div className={wide ? 'auth auth-wide' : 'auth'}>
       <section className="auth-brand">
         <div className="logo">
           <span className="logo-mark">S</span> SMME Manager
