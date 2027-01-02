@@ -1,13 +1,13 @@
 import { useSyncExternalStore } from 'react'
 
-const read = () => new URLSearchParams(window.location.hash.split('?')[1] ?? '').get('token') ?? ''
+const read = () => new URLSearchParams(window.location.search).get('token') ?? ''
 
 const subscribe = (notify) => {
-  window.addEventListener('hashchange', notify)
-  return () => window.removeEventListener('hashchange', notify)
+  window.addEventListener('popstate', notify)
+  return () => window.removeEventListener('popstate', notify)
 }
 
-/** The `token` from an emailed link such as #/reset?token=... */
-export default function useHashToken() {
+/** The `token` from an emailed link such as /reset?token=... */
+export default function useLinkToken() {
   return useSyncExternalStore(subscribe, read)
 }

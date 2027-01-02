@@ -488,6 +488,10 @@ textarea.input {
 .search {
   width: 240px;
 }
+.table-search {
+  max-width: 320px;
+  margin-bottom: 12px;
+}
 .avatar {
   display: grid;
   place-items: center;
@@ -592,18 +596,6 @@ textarea.input {
 }
 .stat.orange strong {
   color: var(--orange);
-}
-.toast {
-  position: fixed;
-  left: 50%;
-  bottom: 24px;
-  transform: translateX(-50%);
-  background: #14532d;
-  color: #fff;
-  padding: 12px 20px;
-  border-radius: 10px;
-  font-weight: 600;
-  z-index: 50;
 }
 .switch-card {
   display: flex;
@@ -1098,9 +1090,6 @@ textarea.input {
   margin-bottom: 16px;
 }
 
-.toast-error {
-  background: #991b1b;
-}
 
 /* ---------- Invoices & receipts, mobile menu, print (additive) ---------- */
 .table tr[aria-selected='true'] td {
@@ -1222,6 +1211,19 @@ textarea.input {
 }
 img.logo-mark {
   object-fit: contain;
+}
+.brand-head {
+  display: grid;
+  justify-items: start;
+  gap: 12px;
+}
+/* The artwork has a light background, so it sits on a matching plate on the dark panel. */
+.brand-logo {
+  width: 220px;
+  max-width: 100%;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: #f7f7f7;
 }
 .doc-logo {
   max-width: 96px;
@@ -1822,3 +1824,74 @@ img.logo-mark {
   }
 }
 
+/* ---------- Messages (AlertifyJS) and the progress bar ---------- */
+.alertify-notifier .ajs-message.ajs-success,
+.alertify-notifier .ajs-message.ajs-error {
+  border-radius: 10px;
+  border-left: 5px solid;
+  background: #fff;
+  color: #1f2937;
+  font-weight: 600;
+  text-align: left;
+  text-shadow: none;
+  box-shadow: 0 8px 24px rgb(15 23 42 / 18%);
+}
+.alertify-notifier .ajs-message.ajs-success {
+  border-left-color: #15803d;
+}
+.alertify-notifier .ajs-message.ajs-error {
+  border-left-color: #b91c1c;
+}
+.alertify-notifier .ajs-message::before {
+  margin-right: 8px;
+}
+.alertify-notifier .ajs-message.ajs-success::before {
+  content: '✓';
+  color: #15803d;
+}
+.alertify-notifier .ajs-message.ajs-error::before {
+  content: '⚠';
+  color: #b91c1c;
+}
+.request-bar {
+  position: fixed;
+  inset: 0 0 auto;
+  height: 3px;
+  z-index: 100;
+  background: linear-gradient(90deg, transparent, var(--primary), transparent) 0 0 / 40% 100%
+    no-repeat;
+  animation: request-bar 1s linear infinite;
+}
+@keyframes request-bar {
+  from {
+    background-position: -70% 0;
+  }
+  to {
+    background-position: 170% 0;
+  }
+}
+
+/* ---------- Lists: every table shares the look of the Roles list ---------- */
+.table th {
+  padding: 12px 16px;
+  background: #f8fafc;
+  border-top: 1px solid var(--border);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  font-size: 11px;
+}
+.table th.num {
+  text-align: right;
+}
+.table td {
+  padding: 14px 16px;
+}
+.table tbody tr:last-child td {
+  border-bottom: 0;
+}
+.table tbody tr:hover td {
+  background: #f8fafc;
+}
+.table tbody tr[aria-selected='true'] td {
+  background: var(--primary-soft);
+}

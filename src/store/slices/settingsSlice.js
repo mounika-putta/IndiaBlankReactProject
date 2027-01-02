@@ -52,6 +52,12 @@ const settingsSlice = createSlice({
   extraReducers: (builder) => {
     builder
       .addCase(fetchSettings.fulfilled, (s, a) => ({ ...normalise(a.payload), loaded: true }))
+      .addCase(saveSettings.pending, (s) => {
+        s.saving = true
+      })
+      .addCase(saveSettings.rejected, (s) => {
+        s.saving = false
+      })
       .addCase(saveSettings.fulfilled, (s, a) => ({ ...normalise(a.payload), loaded: true }))
   },
 })

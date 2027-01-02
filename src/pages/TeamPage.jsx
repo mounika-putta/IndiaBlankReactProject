@@ -2,7 +2,7 @@ import { useEffect } from 'react'
 import { useDispatch, useSelector } from 'react-redux'
 
 import AccessManagement from '@/components/AccessManagement'
-import { Spinner } from '@/components/ui'
+import { BusyButton, Spinner } from '@/components/ui'
 import PlatformTenantView from '@/components/PlatformTenantView'
 import usePermissions from '@/hooks/usePermissions'
 import { uniqueRoles } from '@/lib/roles'
@@ -41,54 +41,55 @@ function TeamPageOwn() {
           {loading ? (
             <Spinner label="Loading team…" />
           ) : (
-          <table className="table responsive">
-            <thead>
-              <tr>
-                <th>Name</th>
-                <th>Role</th>
-                <th>Status</th>
-                <th>
-                  <span className="sr-only">Actions</span>
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {members.map((m) => (
-                <tr key={m.id}>
-                  <td>
-                    <div className="strong">{m.name}</div>
-                    <div className="hint">{m.contact}</div>
-                  </td>
-                  <td>{m.role}</td>
-                  <td>
-                    <span className={`badge ${m.isActive ? 'badge-green' : 'badge-grey'}`}>
-                      {m.isActive ? 'Active' : 'Deactivated'}
-                    </span>
-                  </td>
-                  <td className="num">
-                    {can('team', 'edit') && m.role !== 'Owner' && (
-                      <button
-                        className="btn btn-link"
-                        onClick={() =>
-                          dispatch(
-                            saveUser({
-                              item: { ...m, isActive: !m.isActive },
-                              message: m.isActive ? 'Access removed' : 'Access restored',
-                            }),
-                          )
-                            .unwrap()
-                            .then(() => dispatch(fetchUsers()))
-                            .catch(() => {})
-                        }
-                      >
-                        {m.isActive ? 'Deactivate' : 'Reactivate'}
-                      </button>
-                    )}
-                  </td>
+            <table className="table responsive">
+              <thead>
+                <tr>
+                  <th>Name</th>
+                  <th>Role</th>
+                  <th>Status</th>
+                  <th>
+                    <span className="sr-only">Actions</span>
+                  </th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {members.map((m) => (
+                  <tr key={m.id}>
+                    <td>
+                      <div className="strong">{m.name}</div>
+                      <div className="hint">{m.contact}</div>
+                    </td>
+                    <td>{m.role}</td>
+                    <td>
+                      <span className={`badge ${m.isActive ? 'badge-green' : 'badge-grey'}`}>
+                        {m.isActive ? 'Active' : 'Deactivated'}
+                      </span>
+                    </td>
+                    <td className="num">
+                      {can('team', 'edit') && m.role !== 'Owner' && (
+                        <BusyButton
+                          busyText="Saving…"
+                          className="btn btn-link"
+                          onClick={() =>
+                            dispatch(
+                              saveUser({
+                                item: { ...m, isActive: !m.isActive },
+                                message: m.isActive ? 'Access removed' : 'Access restored',
+                              }),
+                            )
+                              .unwrap()
+                              .then(() => dispatch(fetchUsers()))
+                              .catch(() => {})
+                          }
+                        >
+                          {m.isActive ? 'Deactivate' : 'Reactivate'}
+                        </BusyButton>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           )}
         </div>
 

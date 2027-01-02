@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { useDispatch } from 'react-redux'
 
 import PasswordInput from '@/components/PasswordInput'
-import { Field } from '@/components/ui'
+import { BusyButton, Field } from '@/components/ui'
 import { confirmError, fieldErrors, PASSWORD_HINT, rules } from '@/lib/validation'
 import authService from '@/services/authService'
 import { showToast } from '@/store/slices/uiSlice'
@@ -77,9 +77,9 @@ export default function ChangePassword() {
           {field('newPassword', 'New password', 'new-password', PASSWORD_HINT)}
           {field('confirmPassword', 'Confirm new password', 'new-password')}
         </div>
-        <button className="btn" type="submit" disabled={busy}>
+        <BusyButton className="btn" type="submit" busy={busy} busyText="Saving…">
           Change password
-        </button>
+        </BusyButton>
       </form>
     </div>
   )

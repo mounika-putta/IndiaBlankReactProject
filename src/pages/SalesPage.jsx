@@ -3,7 +3,7 @@ import usePermissions from '@/hooks/usePermissions'
 import { saveQuote } from '@/store/slices/quoteSlice'
 import { removeSale, saveSale } from '@/store/slices/saleSlice'
 import { useState } from 'react'
-import { ChipGroup, EmptyState, Field } from '@/components/ui'
+import { ChipGroup, EmptyState, Field, BusyButton, Spinner } from '@/components/ui'
 import { money, shortDate, todayIso, uid } from '@/lib/format'
 import { navigate } from '@/lib/router'
 const CHANNELS = ['WhatsApp', 'Phone', 'Walk-in', 'Instagram', 'Facebook', 'Other']
@@ -14,6 +14,7 @@ const payBadge = (p) =>
 function SalesList({ sales }) {
   const dispatch = useDispatch()
   const { can } = usePermissions()
+  const loading = useSelector((s) => s.sales.status === 'loading')
   const real = sales.filter((s) => !s.draft)
   const total = real.reduce((n, s) => n + s.total, 0)
   const unpaid = real.filter((s) => s.payment !== 'Paid').reduce((n, s) => n + s.total, 0)
@@ -34,14 +35,18 @@ function SalesList({ sales }) {
         </div>
       </div>
       <div className="card">
-        {sales.length === 0 ? (
+        {sales.length === 0 && loading ? (
+          <Spinner label="Loading sales…" />
+        ) : sales.length === 0 ? (
           <EmptyState
             title="No sales yet"
             text="Got an order from WhatsApp, a call or a walk-in? Record it in a few taps."
             action={
-              <button className="btn btn-green" onClick={() => navigate('/sales/new')}>
-                + Add your first sale
-              </button>
+              can('sales', 'add') && (
+                <button className="btn btn-green" onClick={() => navigate('/sales/new')}>
+                  + Add your first sale
+                </button>
+              )
             }
           />
         ) : (
@@ -77,7 +82,8 @@ function SalesList({ sales }) {
                   <td className="num strong">{money(s.total)}</td>
                   <td className="num">
                     {can('sales', 'edit') && (s.draft || s.payment !== 'Paid') && (
-                      <button
+                      <BusyButton
+                        busyText="Saving…"
                         className="btn btn-link"
                         onClick={() =>
                           dispatch(
@@ -89,10 +95,11 @@ function SalesList({ sales }) {
                         }
                       >
                         {s.draft ? 'Finish as paid' : 'Mark paid'}
-                      </button>
+                      </BusyButton>
                     )}
                     {can('sales', 'delete') && (
-                      <button
+                      <BusyButton
+                        busyText="Cancelling…"
                         className="btn btn-link"
                         style={{ color: 'var(--red)' }}
                         onClick={() => {
@@ -101,11 +108,11 @@ function SalesList({ sales }) {
                               `Cancel this sale for ${s.customerName}? Any stock is put back.`,
                             )
                           )
-                            dispatch(removeSale({ id: s.id, message: 'Sale cancelled' }))
+                            return dispatch(removeSale({ id: s.id, message: 'Sale cancelled' }))
                         }}
                       >
                         Cancel
-                      </button>
+                      </BusyButton>
                     )}
                   </td>
                 </tr>
@@ -133,6 +140,7 @@ function AddSale() {
   const [notes, setNotes] = useState('')
   const [after, setAfter] = useState('sale')
   const [error, setError] = useState('')
+  const [saving, setSaving] = useState(null) // 'sale' | 'draft' while saving
   const subtotal = lines.reduce((n, l) => n + (Number(l.qty) || 0) * (Number(l.price) || 0), 0)
   const disc = Math.min(Number(discount) || 0, subtotal)
   const total = subtotal - disc
@@ -154,6 +162,7 @@ function AddSale() {
     (settings.stockDeductWhen !== 'Paid' || payment === 'Paid')
   const setLine = (i, p) => setLines((ls) => ls.map((l, j) => (j === i ? { ...l, ...p } : l)))
   const save = (draft) => {
+    if (saving) return
     const filled = lines.filter((l) => l.description.trim() || Number(l.price) > 0)
     // Only an amount or an item description is required (BRS 17.12).
     if (filled.length === 0) {
@@ -177,6 +186,7 @@ function AddSale() {
       price: Number(l.price) || 0,
     }))
     const customerName = customer.trim() || 'Walk-in customer'
+    setSaving(draft ? 'draft' : 'sale')
     dispatch(
       saveSale({
         message,
@@ -195,7 +205,7 @@ function AddSale() {
       }),
     )
       .unwrap()
-      .then(async () => {
+      .then(async (sale) => {
         // BRS 7.3: the invoice or receipt is offered after saving and never compulsory.
         if (draft || after === 'sale' || !canDocument) return navigate('/sales')
         const isReceipt = after === 'receipt'
@@ -212,6 +222,7 @@ function AddSale() {
               item: {
                 id: uid(),
                 type: isReceipt ? 'Receipt' : 'Invoice',
+                convertedSaleId: sale.id, // the sale looks after the stock; paying this marks it paid
                 status: isReceipt ? 'Paid' : 'Unpaid',
                 date,
                 customerId: match?.id,
@@ -229,6 +240,7 @@ function AddSale() {
         }
       })
       .catch(() => {}) // the error toast is shown by the ui slice
+      .finally(() => setSaving(null))
   }
 
   return (
@@ -283,7 +295,8 @@ function AddSale() {
                 list={settings.productList ? 'product-list' : undefined}
                 value={l.description}
                 onChange={(e) => {
-                  const p = products.find((x) => x.name === e.target.value)
+                  const typed = e.target.value.trim().toLowerCase()
+                  const p = products.find((x) => x.name.trim().toLowerCase() === typed)
                   setLine(i, {
                     description: e.target.value,
                     productId: p?.id, // links the line to the product so stock can be updated
@@ -401,9 +414,15 @@ function AddSale() {
           </p>
         )}
         {/* Mobile: main action sits at the bottom of the form. */}
-        <button className="btn btn-green btn-block" type="submit">
+        <BusyButton
+          className="btn btn-green btn-block"
+          type="submit"
+          busy={saving === 'sale'}
+          busyText="Saving…"
+          disabled={Boolean(saving)}
+        >
           Save sale
-        </button>
+        </BusyButton>
       </form>
 
       <aside className="stack">
@@ -454,9 +473,16 @@ function AddSale() {
             {payment !== 'Paid' && canDocument ? ' A receipt needs the sale marked as paid.' : ''}
           </p>
         </div>
-        <button className="btn btn-link btn-block" type="button" onClick={() => save(true)}>
+        <BusyButton
+          className="btn btn-link btn-block"
+          type="button"
+          busy={saving === 'draft'}
+          busyText="Saving…"
+          disabled={Boolean(saving)}
+          onClick={() => save(true)}
+        >
           Save as draft
-        </button>
+        </BusyButton>
       </aside>
     </div>
   )

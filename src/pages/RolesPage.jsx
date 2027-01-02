@@ -5,11 +5,11 @@ import { EyeIcon, LockIcon, PencilIcon, PlusIcon, TrashIcon } from '@/components
 import { BusyButton, EmptyState, Field, Spinner } from '@/components/ui'
 import PlatformTenantView from '@/components/PlatformTenantView'
 import usePermissions from '@/hooks/usePermissions'
-import { initials, uid } from '@/lib/format'
+import { uid } from '@/lib/format'
 import { roleKey, uniqueRoles } from '@/lib/roles'
 import { SECTIONS } from '@/lib/sections'
 import { fetchRoles, removeRole, saveRole } from '@/store/slices/roleSlice'
-import { fetchAudit, fetchUsers, saveUser } from '@/store/slices/userSlice'
+import { fetchAudit, fetchUsers } from '@/store/slices/userSlice'
 
 const ACTIONS = ['view', 'add', 'edit', 'delete']
 const NONE = { view: false, add: false, edit: false, delete: false }
@@ -23,7 +23,8 @@ const blankRole = () => ({
 
 /**
  * Role Management (BRS 4, 17.10, BR-05): list, view, add, edit and delete roles with a
- * View / Add / Edit / Delete matrix per section, and assign roles to people. Owner only.
+ * View / Add / Edit / Delete matrix per section (at least one screen is required). Owner only.
+ * Roles are given to people on the Users page.
  * Uses the same API, store slices and look as the rest of the app.
  */
 function RolesPageOwn() {
@@ -31,13 +32,12 @@ function RolesPageOwn() {
   const { isOwner } = usePermissions()
   const allRoles = useSelector((s) => s.roles.items)
   const roles = uniqueRoles(allRoles) // a duplicate name is never shown twice
-  const members = useSelector((s) => s.users.items)
   // editor = { mode: 'view' | 'edit' | 'new', role }
   const [editor, setEditor] = useState(null)
   const [nameError, setNameError] = useState('')
+  const [screenError, setScreenError] = useState('')
   const [saving, setSaving] = useState(false)
   const rolesLoading = useSelector((s) => s.roles.status === 'loading')
-  const peopleLoading = useSelector((s) => s.users.status === 'loading')
 
   if (!isOwner)
     return (
@@ -47,17 +47,12 @@ function RolesPageOwn() {
       </div>
     )
 
-  const refresh = () => {
-    dispatch(fetchRoles())
-    dispatch(fetchUsers())
-    dispatch(fetchAudit())
-  }
   const readOnly = !editor || editor.mode === 'view' || editor.role.locked
-  const assignable = roles.filter((r) => !r.locked)
 
   const open = (mode, role) => {
     setEditor({ mode, role: JSON.parse(JSON.stringify(role)) })
     setNameError('')
+    setScreenError('')
   }
 
   const toggle = (section, action) => {
@@ -71,6 +66,7 @@ function RolesPageOwn() {
       ...(value && action !== 'view' ? { view: true } : {}),
       ...(!value && action === 'view' ? { add: false, edit: false, delete: false } : {}),
     }
+    setScreenError('')
     setEditor({
       ...editor,
       role: { ...role, permissions: { ...role.permissions, [section]: next } },
@@ -86,6 +82,9 @@ function RolesPageOwn() {
     // Role names must be unique in this workspace, ignoring capital letters and extra spaces.
     if (allRoles.some((r) => r.id !== role.id && roleKey(r.name) === roleKey(name)))
       return setNameError(`A role called "${name}" already exists. Choose a different name.`)
+    // Screen mapping is compulsory: a role that opens nothing is of no use.
+    if (!SECTIONS.some(([k]) => role.permissions[k]?.view))
+      return setScreenError('Select at least one screen for this role.')
     const isNew = editor.mode === 'new'
     setSaving(true)
     dispatch(
@@ -108,7 +107,7 @@ function RolesPageOwn() {
 
   const remove = (role) => {
     if (!window.confirm(`Delete the ${role.name} role?`)) return
-    dispatch(removeRole({ id: role.id, message: 'Role deleted' }))
+    return dispatch(removeRole({ id: role.id, message: 'Role deleted' }))
       .unwrap()
       .then(() => {
         if (editor?.role.id === role.id) setEditor(null)
@@ -116,12 +115,6 @@ function RolesPageOwn() {
       })
       .catch(() => {}) // e.g. people are still in the role: the API explains in a toast
   }
-
-  const assign = (member, roleId) =>
-    dispatch(saveUser({ item: { ...member, roleId }, message: `${member.name} is now a ${roles.find((r) => r.id === roleId)?.name}` }))
-      .unwrap()
-      .then(refresh)
-      .catch(() => {})
 
   const current = editor?.role
   const isNewRole = editor?.mode === 'new'
@@ -205,7 +198,7 @@ function RolesPageOwn() {
                             >
                               <PencilIcon />
                             </button>
-                            <button
+                            <BusyButton
                               className="icon-btn icon-btn-danger"
                               type="button"
                               title="Delete"
@@ -213,7 +206,7 @@ function RolesPageOwn() {
                               onClick={() => remove(r)}
                             >
                               <TrashIcon />
-                            </button>
+                            </BusyButton>
                           </>
                         )}
                       </div>
@@ -237,9 +230,7 @@ function RolesPageOwn() {
               <header className="rm-head">
                 <div>
                   <h2>{isNewRole ? 'New role' : current.name}</h2>
-                  {!editing && current.description && (
-                    <p className="hint">{current.description}</p>
-                  )}
+                  {!editing && current.description && <p className="hint">{current.description}</p>}
                 </div>
                 <span className={`rm-mode rm-mode-${isNewRole ? 'new' : editor.mode}`}>
                   {modeLabel}
@@ -316,6 +307,11 @@ function RolesPageOwn() {
                   </tbody>
                 </table>
               </div>
+              {screenError && (
+                <p className="error rm-note" role="alert">
+                  {screenError}
+                </p>
+              )}
               <p className="hint rm-note">
                 {current.locked
                   ? 'The Owner role always has full control and cannot be changed.'
@@ -349,13 +345,14 @@ function RolesPageOwn() {
                     )}
                   </div>
                   {!isNewRole && (
-                    <button
+                    <BusyButton
+                      busyText="Deleting…"
                       className="btn btn-danger-ghost"
                       type="button"
                       onClick={() => remove(current)}
                     >
                       <TrashIcon /> Delete role
-                    </button>
+                    </BusyButton>
                   )}
                 </footer>
               )}
@@ -363,73 +360,6 @@ function RolesPageOwn() {
           )}
         </form>
       </div>
-
-      {/* ------------------------- Assign roles to people ------------------------- */}
-      <section className="card rm-card" aria-labelledby="rm-assign-title">
-        <header className="rm-head">
-          <div>
-            <h2 id="rm-assign-title">Assign roles to people</h2>
-            <p className="hint">
-              Choose which role each person has. To add someone new, use Users.
-            </p>
-          </div>
-        </header>
-        {peopleLoading ? (
-          <Spinner label="Loading people…" />
-        ) : (
-        <table className="table rm-table">
-          <thead>
-            <tr>
-              <th>Person</th>
-              <th>Role</th>
-              <th className="rm-status-col">Status</th>
-            </tr>
-          </thead>
-          <tbody>
-            {members.map((m) => (
-              <tr key={m.id}>
-                <td>
-                  <div className="rm-person">
-                    <span className="avatar-sm" aria-hidden="true">
-                      {initials(m.name)}
-                    </span>
-                    <span>
-                      <span className="strong">{m.name}</span>
-                      <span className="hint rm-desc">{m.contact}</span>
-                    </span>
-                  </div>
-                </td>
-                <td>
-                  {m.role === 'Owner' ? (
-                    <span className="rm-tag">
-                      <LockIcon /> Owner
-                    </span>
-                  ) : (
-                    <select
-                      className="input rm-select"
-                      aria-label={`Role for ${m.name}`}
-                      value={m.roleId}
-                      onChange={(e) => assign(m, Number(e.target.value))}
-                    >
-                      {assignable.map((r) => (
-                        <option key={r.id} value={r.id}>
-                          {r.name}
-                        </option>
-                      ))}
-                    </select>
-                  )}
-                </td>
-                <td className="rm-status-col">
-                  <span className={`badge ${m.isActive ? 'badge-green' : 'badge-grey'}`}>
-                    {m.isActive ? 'Active' : 'Deactivated'}
-                  </span>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-        )}
-      </section>
     </div>
   )
 }

@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react'
 import AuthLayout from '@/components/AuthLayout'
 import ResendActivation from '@/components/ResendActivation'
 import { navigate } from '@/lib/router'
-import useHashToken from '@/lib/useHashToken'
+import useLinkToken from '@/lib/useLinkToken'
 import authService from '@/services/authService'
 
 // A link can be used once, so the same token is only ever sent once (effects run twice in StrictMode).
@@ -20,7 +20,7 @@ const activateOnce = (token) => {
 
 /** Opened from the link in the activation email. */
 export default function ActivatePage() {
-  const token = useHashToken()
+  const token = useLinkToken()
   // Keyed by token, so opening another link in the same tab starts afresh.
   return <Activation key={token} token={token} />
 }
@@ -72,7 +72,7 @@ function Activation({ token }) {
           <h2>Account activated</h2>
           <output>{state.message}</output>
           <p className="hint">Taking you to the sign-in screen…</p>
-          <a className="btn btn-block" href="#/login">
+          <a className="btn btn-block" href="/login">
             Sign in now
           </a>
         </div>
@@ -89,7 +89,7 @@ function Activation({ token }) {
           </div>
           {state.code !== 'activation_used' && <ResendActivation />}
           <p className="center">
-            <a href="#/login" className="strong">
+            <a href="/login" className="strong">
               Go to sign in
             </a>
           </p>

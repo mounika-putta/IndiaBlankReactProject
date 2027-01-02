@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 
-import { EmptyState } from '@/components/ui'
+import { BusyButton, EmptyState, Spinner } from '@/components/ui'
 import usePermissions from '@/hooks/usePermissions'
 import { SECTIONS } from '@/lib/sections'
 import { http } from '@/services/api'
@@ -53,8 +53,13 @@ export default function BusinessesPage() {
             <p className="hint">{list ? `${list.length} active` : 'Loading…'}. Read only.</p>
           </div>
         </header>
-        {list && list.length === 0 ? (
-          <EmptyState title="No active businesses yet" text="Businesses appear once they have an active user." />
+        {!list && !error ? (
+          <Spinner label="Loading businesses…" />
+        ) : list && list.length === 0 ? (
+          <EmptyState
+            title="No active businesses yet"
+            text="Businesses appear once they have an active user."
+          />
         ) : (
           <table className="table rm-table">
             <thead>
@@ -87,14 +92,15 @@ export default function BusinessesPage() {
                   <td>{b.sales}</td>
                   <td>{b.quotes}</td>
                   <td>
-                    <button
+                    <BusyButton
+                      busyText="Opening…"
                       className="btn btn-link"
                       type="button"
                       aria-label={`View ${b.name}`}
                       onClick={() => open(b.id)}
                     >
                       View
-                    </button>
+                    </BusyButton>
                   </td>
                 </tr>
               ))}

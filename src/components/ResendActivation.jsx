@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 
-import { Field } from '@/components/ui'
+import { BusyButton, Field } from '@/components/ui'
 import { rules } from '@/lib/validation'
 import authService from '@/services/authService'
 
@@ -52,9 +52,15 @@ export default function ResendActivation({ contact, startWaiting = false }) {
           )}
         </Field>
       )}
-      <button className="btn btn-ghost btn-block" type="submit" disabled={busy || wait > 0}>
-        {busy ? 'Sending…' : wait > 0 ? `Resend available in ${wait}s` : 'Resend activation email'}
-      </button>
+      <BusyButton
+        className="btn btn-ghost btn-block"
+        type="submit"
+        busy={busy}
+        busyText="Sending…"
+        disabled={wait > 0}
+      >
+        {wait > 0 ? `Resend available in ${wait}s` : 'Resend activation email'}
+      </BusyButton>
       {contact !== undefined && result.error && (
         <p className="error" role="alert">
           {result.error}

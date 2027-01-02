@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { useDispatch, useSelector } from 'react-redux'
 
 import BusinessMark from '@/components/BusinessMark'
-import { Field } from '@/components/ui'
+import { BusyButton, Field } from '@/components/ui'
 import usePermissions from '@/hooks/usePermissions'
 import { balanceOf, displayStatus, docNumber, STATUS_TONE } from '@/lib/documents'
 import { money, shortDate } from '@/lib/format'
@@ -19,6 +19,7 @@ export default function DocumentView({ doc, view = doc.type, onClose }) {
   const business = useSelector((s) => s.settings.business)
   const [amount, setAmount] = useState('')
   const [error, setError] = useState('')
+  const [paying, setPaying] = useState(false)
 
   const status = displayStatus(doc)
   const balance = balanceOf(doc)
@@ -33,10 +34,12 @@ export default function DocumentView({ doc, view = doc.type, onClose }) {
     if (!(value > 0)) return setError('Enter the amount received.')
     if (value > balance) return setError(`Only ${money(balance)} is still owing.`)
     setError('')
+    setPaying(true)
     dispatch(recordInvoicePayment({ id: doc.id, amount: value }))
       .unwrap()
       .then(() => setAmount(''))
       .catch(() => {}) // the error toast is shown by the ui slice
+      .finally(() => setPaying(false))
   }
 
   const setStatus = (next, message) =>
@@ -122,7 +125,7 @@ export default function DocumentView({ doc, view = doc.type, onClose }) {
         {businessMissing && doc.type !== 'Quote' && (
           <p className="tip" style={{ marginTop: 12 }}>
             Your business name, address and VAT number are not set, so they are not shown on this
-            document. Add them in <a href="#/settings">Settings</a> before sending a formal tax
+            document. Add them in <a href="/settings">Settings</a> before sending a formal tax
             invoice.
           </p>
         )}
@@ -132,26 +135,28 @@ export default function DocumentView({ doc, view = doc.type, onClose }) {
             Save as PDF / print
           </button>
           {canEdit && open && doc.status === 'Draft' && (
-            <button
+            <BusyButton
+              busyText="Saving…"
               className="btn btn-link"
               type="button"
               onClick={() => setStatus('Sent', 'Invoice marked as sent')}
             >
               Mark as sent
-            </button>
+            </BusyButton>
           )}
           {canEdit && open && (
-            <button
+            <BusyButton
+              busyText="Cancelling…"
               className="btn btn-link"
               type="button"
               style={{ color: 'var(--red)' }}
               onClick={() => {
                 if (window.confirm(`Cancel ${docNumber(doc)}? It stays on record as cancelled.`))
-                  setStatus('Cancelled', 'Invoice cancelled')
+                  return setStatus('Cancelled', 'Invoice cancelled')
               }}
             >
               Cancel invoice
-            </button>
+            </BusyButton>
           )}
         </div>
       </div>
@@ -177,9 +182,14 @@ export default function DocumentView({ doc, view = doc.type, onClose }) {
               />
             )}
           </Field>
-          <button className="btn btn-green btn-block" type="submit">
+          <BusyButton
+            className="btn btn-green btn-block"
+            type="submit"
+            busy={paying}
+            busyText="Recording…"
+          >
             Record payment
-          </button>
+          </BusyButton>
         </form>
       )}
     </aside>

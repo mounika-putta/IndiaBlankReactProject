@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { Fragment, useEffect, useState } from 'react'
 import { useDispatch, useSelector } from 'react-redux'
 import DocumentView from '@/components/DocumentView'
 import { BusyButton, EmptyState, Field, PeriodChips, Spinner } from '@/components/ui'
@@ -10,14 +10,15 @@ import {
   displayStatus,
   docNumber,
   inTab,
-  openedFromHash,
+  openedFromUrl,
   STATUS_TONE,
   TABS,
 } from '@/lib/documents'
 import { money, shortDate, todayIso, uid } from '@/lib/format'
 import { navigate } from '@/lib/router'
+import { contactErrors } from '@/lib/validation'
 import { saveCustomer } from '@/store/slices/customerSlice'
-import { fetchProducts } from '@/store/slices/productSlice'
+import { fetchProducts, saveProduct } from '@/store/slices/productSlice'
 import {
   convertQuoteToInvoice,
   convertQuoteToSale,
@@ -28,9 +29,10 @@ import {
 function QuoteList() {
   const dispatch = useDispatch()
   const quotes = useSelector((s) => s.quotes.items)
+  const loading = useSelector((s) => s.quotes.status === 'loading')
   const { can } = usePermissions()
   const [tab, setTab] = useState('All')
-  const [openId, setOpenId] = useState(openedFromHash) // set when arriving from Add sale
+  const [openId, setOpenId] = useState(openedFromUrl) // set when arriving from Add sale
   const shown = quotes.filter((q) => inTab(q, tab))
   const opened = quotes.find((q) => q.id === openId)
   // On the Receipts tab an invoice that has been paid against is shown as its receipt.
@@ -41,22 +43,24 @@ function QuoteList() {
         <div className="row-between" style={{ marginBottom: 12, flexWrap: 'wrap', gap: 8 }}>
           <PeriodChips value={tab} onChange={setTab} options={TABS} />
           {can('quotes', 'add') && quotes.length > 0 && (
-            <a className="btn btn-soft" href="#/invoices/new">
+            <a className="btn btn-soft" href="/invoices/new">
               + New invoice
             </a>
           )}
         </div>
-        {quotes.length === 0 ? (
+        {quotes.length === 0 && loading ? (
+          <Spinner label="Loading quotes and invoices…" />
+        ) : quotes.length === 0 ? (
           <EmptyState
             title="No quotes or invoices yet"
             text="Quotes can be written with free-text lines – no product list needed."
             action={
               can('quotes', 'add') && (
                 <div className="row" style={{ justifyContent: 'center', flexWrap: 'wrap' }}>
-                  <a className="btn" href="#/quotes/new">
+                  <a className="btn" href="/quotes/new">
                     + New quote
                   </a>
-                  <a className="btn btn-soft" href="#/invoices/new">
+                  <a className="btn btn-soft" href="/invoices/new">
                     + New invoice
                   </a>
                 </div>
@@ -111,32 +115,35 @@ function QuoteList() {
                         !q.convertedSaleId &&
                         can('sales', 'add') &&
                         can('quotes', 'edit') && (
-                          <button
+                          <BusyButton
+                            busyText="Converting…"
                             className="btn btn-link"
                             onClick={() => dispatch(convertQuoteToSale(q.id))}
                           >
                             Convert to sale
-                          </button>
+                          </BusyButton>
                         )}
                       {q.type === 'Quote' && can('quotes', 'edit') && (
-                        <button
+                        <BusyButton
+                          busyText="Converting…"
                           className="btn btn-link"
                           onClick={() => dispatch(convertQuoteToInvoice(q.id))}
                         >
                           Make invoice
-                        </button>
+                        </BusyButton>
                       )}
                       {q.type === 'Invoice' &&
                         !['Paid', 'Cancelled', 'Draft'].includes(q.status) &&
                         can('quotes', 'edit') && (
-                          <button
+                          <BusyButton
+                            busyText="Saving…"
                             className="btn btn-link"
                             onClick={() =>
                               dispatch(recordInvoicePayment({ id: q.id, amount: balanceOf(q) }))
                             }
                           >
                             Mark paid
-                          </button>
+                          </BusyButton>
                         )}
                     </td>
                   </tr>
@@ -167,6 +174,8 @@ function NewQuote({ docType = 'Quote' }) {
   const products = useSelector((s) => s.products.items)
   const business = useSelector((s) => s.settings.business)
   const productList = useSelector((s) => s.settings.productList)
+  const stockCounting = useSelector((s) => s.settings.stockCounting)
+  const productStatus = useSelector((s) => s.products.status)
   const { can } = usePermissions()
   const useProducts = productList && can('products')
   const [loadingProducts, setLoadingProducts] = useState(false)
@@ -187,6 +196,14 @@ function NewQuote({ docType = 'Quote' }) {
   const isNewCustomer =
     Boolean(customer.trim()) && !match && customerStatus === 'ready' && can('customers', 'add')
   const emailOwner = isNewCustomer ? findByEmail(customers, details.email) : undefined
+  // A typed item that is not in the product list yet is added to it when the document is saved.
+  const sameName = (a, b) => a.trim().toLowerCase() === b.trim().toLowerCase()
+  const isNewItem = (l) =>
+    useProducts &&
+    can('products', 'add') &&
+    productStatus === 'ready' &&
+    Boolean(l.description.trim()) &&
+    !products.some((p) => sameName(p.name, l.description))
   const patchDetails = (p) => setDetails((d) => ({ ...d, ...p }))
 
   // Fetch the latest products and prices to pick from.
@@ -200,6 +217,11 @@ function NewQuote({ docType = 'Quote' }) {
     const next = {}
     if (!customer.trim()) next.customer = 'Enter a customer name.'
     if (!filled.some((l) => Number(l.price) > 0)) next.lines = 'Add at least one line with a price.'
+    else if (filled.some((l) => isNewItem(l) && !(Number(l.price) > 0)))
+      next.lines = 'Enter a price for each new item.'
+    else if (filled.some((l) => isNewItem(l) && l.stock && !/^\d+$/.test(l.stock)))
+      next.lines = 'Stock must be a whole number, 0 or more.'
+    if (isNewCustomer) Object.assign(next, contactErrors(details.phone, details.email))
     if (emailOwner) next.email = `${emailOwner.name} already uses this email address.`
     setErrors(next)
     if (Object.keys(next).length) return null
@@ -240,6 +262,25 @@ function NewQuote({ docType = 'Quote' }) {
           }),
         ).unwrap()
         q.customerId = added.id
+      }
+      const added = []
+      for (const l of filled.filter(isNewItem)) {
+        if (added.some((name) => sameName(name, l.description))) continue
+        added.push(l.description)
+        const trackStock = stockCounting && Boolean(l.stock)
+        await dispatch(
+          saveProduct({
+            item: {
+              id: uid(),
+              name: l.description.trim(),
+              price: Number(l.price),
+              category: 'General', // categories are required; it can be changed under Products
+              trackStock,
+              stock: trackStock ? Number(l.stock) : undefined,
+            },
+            message: 'Product added',
+          }),
+        ).unwrap()
       }
       return await dispatch(saveQuote({ item: q, message })).unwrap()
     } catch {
@@ -320,9 +361,30 @@ function NewQuote({ docType = 'Quote' }) {
           )}
         </Field>
         {match && (
-          <p className="hint" style={{ marginTop: -8, marginBottom: 12 }}>
-            {[match.phone, match.email].filter(Boolean).join(' · ')}
-          </p>
+          <div className="grid-2">
+            <Field label="Mobile number">
+              {(id) => (
+                <input
+                  id={id}
+                  className="input"
+                  value={match.phone ?? ''}
+                  placeholder="Not saved"
+                  readOnly
+                />
+              )}
+            </Field>
+            <Field label="Email address">
+              {(id) => (
+                <input
+                  id={id}
+                  className="input"
+                  value={match.email ?? ''}
+                  placeholder="Not saved"
+                  readOnly
+                />
+              )}
+            </Field>
+          </div>
         )}
         {isNewCustomer && (
           <>
@@ -330,7 +392,7 @@ function NewQuote({ docType = 'Quote' }) {
               New customer – they will be added to Customers when you save.
             </p>
             <div className="grid-2">
-              <Field label="Phone number (optional)">
+              <Field label="Phone number" error={errors.phone} required>
                 {(id) => (
                   <input
                     id={id}
@@ -342,8 +404,11 @@ function NewQuote({ docType = 'Quote' }) {
                 )}
               </Field>
               <Field
-                label="Email address (optional)"
-                error={emailOwner && `${emailOwner.name} already uses this email address.`}
+                label="Email address"
+                required
+                error={
+                  emailOwner ? `${emailOwner.name} already uses this email address.` : errors.email
+                }
               >
                 {(id) => (
                   <input
@@ -383,52 +448,75 @@ function NewQuote({ docType = 'Quote' }) {
           <span className="label">Items (type freely or pick a product)</span>
           {loadingProducts && products.length === 0 && <Spinner label="Loading products…" />}
           {lines.map((l, i) => (
-            <div className="items-line" key={i}>
-              <input
-                className="input"
-                aria-label={`Line ${i + 1} description`}
-                placeholder={useProducts ? 'Type or pick a product…' : 'Description'}
-                list={useProducts ? 'quote-products' : undefined}
-                value={l.description}
-                onChange={(e) => {
-                  const p = useProducts && products.find((x) => x.name === e.target.value)
-                  setLine(i, {
-                    description: e.target.value,
-                    ...(p?.price != null ? { price: String(p.price) } : {}),
-                  })
-                }}
-              />
-              <input
-                className="input"
-                type="number"
-                min={1}
-                aria-label={`Line ${i + 1} quantity`}
-                value={l.qty}
-                onChange={(e) => setLine(i, { qty: e.target.value })}
-              />
-              <input
-                className="input"
-                type="number"
-                min={0}
-                aria-label={`Line ${i + 1} price`}
-                placeholder="Price"
-                value={l.price}
-                onChange={(e) => setLine(i, { price: e.target.value })}
-              />
-              {lines.length > 1 ? (
-                <button
-                  type="button"
-                  className="btn btn-link"
-                  style={{ padding: 0 }}
-                  aria-label={`Remove line ${i + 1}`}
-                  onClick={() => setLines((ls) => ls.filter((_, j) => j !== i))}
+            <Fragment key={i}>
+              <div className="items-line">
+                <input
+                  className="input"
+                  aria-label={`Line ${i + 1} description`}
+                  placeholder={useProducts ? 'Type or pick a product…' : 'Description'}
+                  list={useProducts ? 'quote-products' : undefined}
+                  value={l.description}
+                  onChange={(e) => {
+                    const p = useProducts && products.find((x) => x.name === e.target.value)
+                    setLine(i, {
+                      description: e.target.value,
+                      ...(p?.price != null ? { price: String(p.price) } : {}),
+                    })
+                  }}
+                />
+                <input
+                  className="input"
+                  type="number"
+                  min={1}
+                  aria-label={`Line ${i + 1} quantity`}
+                  value={l.qty}
+                  onChange={(e) => setLine(i, { qty: e.target.value })}
+                />
+                <input
+                  className="input"
+                  type="number"
+                  min={0}
+                  aria-label={`Line ${i + 1} price`}
+                  placeholder="Price"
+                  value={l.price}
+                  onChange={(e) => setLine(i, { price: e.target.value })}
+                />
+                {lines.length > 1 ? (
+                  <button
+                    type="button"
+                    className="btn btn-link"
+                    style={{ padding: 0 }}
+                    aria-label={`Remove line ${i + 1}`}
+                    onClick={() => setLines((ls) => ls.filter((_, j) => j !== i))}
+                  >
+                    ✕
+                  </button>
+                ) : (
+                  <span />
+                )}
+              </div>
+              {isNewItem(l) && (
+                <Field
+                  label={`New item – added to Products & stock when you save`}
+                  hint={stockCounting ? 'Leave the stock empty for a service.' : undefined}
                 >
-                  ✕
-                </button>
-              ) : (
-                <span />
+                  {(id) =>
+                    stockCounting && (
+                      <input
+                        id={id}
+                        className="input"
+                        type="number"
+                        min={0}
+                        aria-label={`Line ${i + 1} stock`}
+                        placeholder="Stock quantity"
+                        value={l.stock ?? ''}
+                        onChange={(e) => setLine(i, { stock: e.target.value })}
+                      />
+                    )
+                  }
+                </Field>
               )}
-            </div>
+            </Fragment>
           ))}
           {useProducts && (
             <datalist id="quote-products">
@@ -562,18 +650,20 @@ function NewQuote({ docType = 'Quote' }) {
             )}
           </div>
         </div>
-        {!isInvoice && (
+        {!isInvoice && can('quotes', 'edit') && (
           <>
-            <BusyButton
-              className="btn btn-green btn-block"
-              type="button"
-              busy={busy === 'sale'}
-              busyText="Converting…"
-              disabled={!!busy}
-              onClick={() => run('sale', convertToSale)}
-            >
-              Convert to sale
-            </BusyButton>
+            {can('sales', 'add') && (
+              <BusyButton
+                className="btn btn-green btn-block"
+                type="button"
+                busy={busy === 'sale'}
+                busyText="Converting…"
+                disabled={!!busy}
+                onClick={() => run('sale', convertToSale)}
+              >
+                Convert to sale
+              </BusyButton>
+            )}
             <BusyButton
               className="btn btn-ghost btn-block"
               type="button"

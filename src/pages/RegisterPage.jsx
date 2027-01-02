@@ -32,9 +32,18 @@ const EMPTY = {
 
 const FIELDS = ['name', 'contact', 'password']
 const BUSINESS_FIELDS = ['businessName', 'address', 'regNumber', 'vat']
-const BUSINESS_KEYS = [...BUSINESS_FIELDS, 'businessType', 'logo']
 
-export default function RegisterPage() {
+/** The platform Owner's form sits inside the app shell; everyone else gets the signed-out layout. */
+function Card({ children }) {
+  return <section className="card">{children}</section>
+}
+
+/**
+ * Self-service sign-up. With `byOwner`, the platform Owner registers a tenant and their business instead,
+ * so the business name is required.
+ */
+export default function RegisterPage({ byOwner = false }) {
+  const Layout = byOwner ? Card : AuthLayout
   const [values, setValues] = useState(EMPTY)
   const [errors, setErrors] = useState({})
   const [failure, setFailure] = useState('')
@@ -63,15 +72,20 @@ export default function RegisterPage() {
     const next = validate(values, needsEmail ? [...FIELDS, 'email'] : FIELDS)
     const mismatch = confirmError(values.password, values.confirmPassword)
     if (mismatch) next.confirmPassword = mismatch
-    Object.assign(next, validate(values, BUSINESS_FIELDS))
-    if (errors.logo) next.logo = errors.logo
-    if (!values.businessName.trim() && BUSINESS_KEYS.some((k) => values[k].trim()))
-      next.businessName = 'Enter your business name, or leave all the business fields empty.'
+    // Business details are optional here: without a business name they are left out (the browser may have
+    // autofilled some), and are asked for after the first sign-in.
+    const withBusiness = byOwner || Boolean(values.businessName.trim())
+    if (withBusiness) {
+      Object.assign(next, validate(values, BUSINESS_FIELDS))
+      if (errors.logo) next.logo = errors.logo
+      if (!values.businessName.trim()) next.businessName = 'Enter the business name.'
+    }
     setErrors(next)
     setFailure('')
     if (Object.keys(next).length) return showFirstError()
 
     setBusy(true)
+    const business = withBusiness ? values : EMPTY
     try {
       setDone(
         await authService.register({
@@ -79,12 +93,12 @@ export default function RegisterPage() {
           contact: values.contact.trim(),
           email: needsEmail ? values.email.trim() : null,
           password: values.password,
-          businessName: values.businessName.trim(),
-          businessType: values.businessType,
-          businessAddress: values.address.trim(),
-          registrationNumber: values.regNumber.trim(),
-          vatNumber: values.vat.trim(),
-          logo: values.logo || null,
+          businessName: business.businessName.trim(),
+          businessType: business.businessType,
+          businessAddress: business.address.trim(),
+          registrationNumber: business.regNumber.trim(),
+          vatNumber: business.vat.trim(),
+          logo: business.logo || null,
         }),
       )
     } catch (err) {
@@ -98,25 +112,42 @@ export default function RegisterPage() {
 
   if (done)
     return (
-      <AuthLayout footnote="One more step: verify your email address.">
+      <Layout {...(!byOwner && { footnote: 'One more step: verify your email address.' })}>
         <div className="result">
           <span className={`result-icon ${done.emailSent ? 'ok' : 'bad'}`} aria-hidden="true">
             {done.emailSent ? '✉' : '!'}
           </span>
-          <h2>{done.emailSent ? 'Check your email' : 'Almost there'}</h2>
+          <h2>
+            {byOwner ? 'Tenant registered' : done.emailSent ? 'Check your email' : 'Almost there'}
+          </h2>
           <output>{done.message}</output>
           <p className="strong">{done.email}</p>
           <p className="hint">
-            Your account stays inactive until you open the link. It expires, so use it soon.
+            {byOwner
+              ? 'The account stays inactive until the tenant opens the emailed link. It expires, so it should be used soon.'
+              : 'Your account stays inactive until you open the link. It expires, so use it soon.'}
           </p>
         </div>
         <ResendActivation contact={done.email} startWaiting={done.emailSent} />
         <p className="center">
-          <a href="#/login" className="strong">
-            Go to sign in
-          </a>
+          {byOwner ? (
+            <button
+              className="btn btn-link"
+              type="button"
+              onClick={() => {
+                setValues(EMPTY)
+                setDone(null)
+              }}
+            >
+              Register another tenant
+            </button>
+          ) : (
+            <a href="/login" className="strong">
+              Go to sign in
+            </a>
+          )}
         </p>
-      </AuthLayout>
+      </Layout>
     )
 
   const input = (field, label, { required, hint, ...props } = {}) => (
@@ -137,8 +168,14 @@ export default function RegisterPage() {
   )
 
   return (
-    <AuthLayout wide footnote="Business details are optional. You can also add them later.">
-      <h2>Create your account</h2>
+    <Layout
+      {...(!byOwner && {
+        wide: true,
+        footnote:
+          'Business details are optional now. Without a business name, we ask for them after you sign in.',
+      })}
+    >
+      <h2>{byOwner ? 'Register a tenant' : 'Create your account'}</h2>
       <form onSubmit={submit} noValidate>
         {failure && (
           <p className="notice notice-error" role="alert">
@@ -148,7 +185,7 @@ export default function RegisterPage() {
 
         <div className="register-columns">
           <section>
-            <h3 className="form-section">Your account</h3>
+            <h3 className="form-section">{byOwner ? 'Tenant account' : 'Your account'}</h3>
             {input('name', 'Full name', {
               required: true,
               autoComplete: 'name',
@@ -201,9 +238,18 @@ export default function RegisterPage() {
           </section>
           <section>
             <h3 className="form-section">
-              Your business <span className="optional">Optional</span>
+              {byOwner ? (
+                'Business details'
+              ) : (
+                <>
+                  Your business <span className="optional">Optional</span>
+                </>
+              )}
             </h3>
-            {input('businessName', 'Business name', { autoComplete: 'organization' })}
+            {input('businessName', 'Business name', {
+              required: byOwner,
+              autoComplete: 'organization',
+            })}
             <div className="field">
               <ChipGroup
                 label="Business type"
@@ -227,15 +273,17 @@ export default function RegisterPage() {
         </div>
 
         <button className="btn btn-block" type="submit" disabled={busy}>
-          {busy ? 'Creating your account…' : 'Create account'}
+          {busy ? 'Creating the account…' : byOwner ? 'Register tenant' : 'Create account'}
         </button>
       </form>
-      <p className="center">
-        Already have an account?{' '}
-        <a href="#/login" className="strong">
-          Sign in
-        </a>
-      </p>
-    </AuthLayout>
+      {!byOwner && (
+        <p className="center">
+          Already have an account?{' '}
+          <a href="/login" className="strong">
+            Sign in
+          </a>
+        </p>
+      )}
+    </Layout>
   )
 }

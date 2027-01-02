@@ -49,7 +49,31 @@ const messageFrom = (body, status) => {
   return 'Something went wrong. Please try again.'
 }
 
-async function request(method, path, body, { auth = true, asBlob = false } = {}) {
+let inFlight = 0
+const listeners = new Set()
+const countRequest = (change) => {
+  inFlight += change
+  listeners.forEach((notify) => notify())
+}
+/** Lets the app show that something is being loaded or saved. */
+export const pendingRequests = {
+  any: () => inFlight > 0,
+  subscribe: (notify) => {
+    listeners.add(notify)
+    return () => listeners.delete(notify)
+  },
+}
+
+async function request(...args) {
+  countRequest(1)
+  try {
+    return await send(...args)
+  } finally {
+    countRequest(-1)
+  }
+}
+
+async function send(method, path, body, { auth = true, asBlob = false } = {}) {
   const headers = { Accept: 'application/json' }
   if (body !== undefined) headers['Content-Type'] = 'application/json'
   const token = session.token()

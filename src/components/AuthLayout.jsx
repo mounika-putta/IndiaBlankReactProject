@@ -2,8 +2,13 @@ export default function AuthLayout({ footnote, wide, children }) {
   return (
     <div className={wide ? 'auth auth-wide' : 'auth'}>
       <section className="auth-brand">
-        <div className="logo">
-          <span className="logo-mark">S</span> SMME Manager
+        <div className="brand-head">
+          <img
+            className="brand-logo"
+            src="/ITSALOGO.png"
+            alt="ITSA - Innovative Technology South Africa"
+          />
+          <div className="logo">SMME Manager</div>
         </div>
         <div>
           <h1>Run your business from one simple place.</h1>

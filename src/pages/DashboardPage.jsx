@@ -1,7 +1,7 @@
 import { useSelector } from 'react-redux'
 
 import { MoneyBars } from '@/components/Charts'
-import { EmptyState, PeriodChips, StatCard } from '@/components/ui'
+import { Spinner, EmptyState, PeriodChips, StatCard } from '@/components/ui'
 import usePermissions from '@/hooks/usePermissions'
 import { money, shortDate } from '@/lib/format'
 import { inPeriod, lastMonths, sum } from '@/lib/period'
@@ -19,6 +19,9 @@ export default function DashboardPage() {
   const products = useSelector((s) => s.products.items)
   const quotes = useSelector((s) => s.quotes.items)
   const settings = useSelector((s) => s.settings)
+  const loading = useSelector((s) =>
+    [s.sales, s.income, s.expenses, s.products].some((x) => x.status === 'loading'),
+  )
 
   const pSales = sales.filter((s) => inPeriod(s.date, period))
   const pIn = sum(income.filter((i) => inPeriod(i.date, period)))
@@ -65,7 +68,10 @@ export default function DashboardPage() {
     .sort((a, b) => b.date.localeCompare(a.date))
     .slice(0, 6)
 
-  const hasData = sales.length + income.length + expenses.length > 0
+  // Stock counts as something to show: a stock role may have no access to sales or money.
+  const showStock = can('products') && products.length > 0
+  const hasData = sales.length + income.length + expenses.length > 0 || showStock
+  const canRecord = ['sales', 'income', 'expenses'].some((section) => can(section, 'add'))
   const attention = []
   if (unpaid.length)
     attention.push([
@@ -88,20 +94,21 @@ export default function DashboardPage() {
 
   return (
     <div className="stack">
+      {loading && <Spinner label="Loading your figures…" />}
       {/* One-tap quick actions (BR-18): shown here on mobile, in the top bar on desktop. */}
       <div className="quick">
         {can('sales', 'add') && (
-          <a className="btn btn-green full" href="#/sales/new">
+          <a className="btn btn-green full" href="/sales/new">
             + Add sale
           </a>
         )}
         {can('income', 'add') && (
-          <a className="btn btn-ghost" style={{ color: 'var(--green)' }} href="#/income?new=1">
+          <a className="btn btn-ghost" style={{ color: 'var(--green)' }} href="/income?new=1">
             + Income
           </a>
         )}
         {can('expenses', 'add') && (
-          <a className="btn btn-ghost" style={{ color: 'var(--orange)' }} href="#/expenses?new=1">
+          <a className="btn btn-ghost" style={{ color: 'var(--orange)' }} href="/expenses?new=1">
             + Expense
           </a>
         )}
@@ -111,11 +118,17 @@ export default function DashboardPage() {
         <div className="card">
           <EmptyState
             title="Welcome! Nothing recorded yet"
-            text="Record your first sale, income or expense and your numbers will appear here."
+            text={
+              canRecord
+                ? 'Record your first sale, income or expense and your numbers will appear here.'
+                : 'Your numbers will appear here once your team records them.'
+            }
             action={
-              <a className="btn btn-green" href="#/sales/new">
-                + Add your first sale
-              </a>
+              can('sales', 'add') && (
+                <a className="btn btn-green" href="/sales/new">
+                  + Add your first sale
+                </a>
+              )
             }
           />
         </div>
@@ -123,11 +136,24 @@ export default function DashboardPage() {
         <>
           <PeriodChips value={period} onChange={setPeriod} options={PERIODS} />
           <div className="stat-row">
-            <StatCard
-              label="Sales"
-              value={money(sum(pSales, (s) => s.total))}
-              note={`${pSales.length} sales`}
-            />
+            {can('sales') && (
+              <StatCard
+                label="Sales"
+                value={money(sum(pSales, (s) => s.total))}
+                note={`${pSales.length} sales`}
+              />
+            )}
+            {showStock && (
+              <StatCard label="Products" value={products.length} note="In your product list" />
+            )}
+            {showStock && settings.stockCounting && (
+              <StatCard
+                tone="orange"
+                label="Low in stock"
+                value={lowStock.length}
+                note="At or below warning level"
+              />
+            )}
             {can('income') && (
               <StatCard tone="green" label="Income" value={money(pIn)} note="Income received" />
             )}
@@ -167,24 +193,26 @@ export default function DashboardPage() {
               ))}
             </div>
           </div>
-          <div className="card">
-            <h2>Recent activity</h2>
-            <table className="table">
-              <tbody>
-                {recent.map((r) => (
-                  <tr key={`${r.kind}${r.id}`}>
-                    <td className="hint">{shortDate(r.date)}</td>
-                    <td>
-                      <span className={`badge badge-${r.tone}`}>{r.kind}</span>
-                    </td>
-                    <td>{r.text}</td>
-                    <td className="num strong">{money(r.amount)}</td>
-                    <td className={r.tone === 'green' ? 'amount-in' : 'amount-out'}>{r.note}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          {recent.length > 0 && (
+            <div className="card">
+              <h2>Recent activity</h2>
+              <table className="table">
+                <tbody>
+                  {recent.map((r) => (
+                    <tr key={`${r.kind}${r.id}`}>
+                      <td className="hint">{shortDate(r.date)}</td>
+                      <td>
+                        <span className={`badge badge-${r.tone}`}>{r.kind}</span>
+                      </td>
+                      <td>{r.text}</td>
+                      <td className="num strong">{money(r.amount)}</td>
+                      <td className={r.tone === 'green' ? 'amount-in' : 'amount-out'}>{r.note}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
         </>
       )}
     </div>

@@ -166,6 +166,8 @@ export default function ProductsPage() {
   const { can } = usePermissions()
   const canSwitch = can('team', 'edit') // module switches belong to the owner/admin
   const products = useSelector((s) => s.products.items)
+  const categories = useSelector((s) => s.categories.items)
+  const [search, setSearch] = useState('')
   const settings = useSelector((s) => s.settings)
   const status = useSelector((s) => s.products.status)
   const loading = status === 'idle' || status === 'loading'
@@ -181,6 +183,15 @@ export default function ProductsPage() {
   const [errors, setErrors] = useState({})
   const [viewing, setViewing] = useState(null)
   const adjusting = products.find((p) => p.id === adjustingId)
+  const term = search.trim().toLowerCase()
+  const shown = term
+    ? products.filter((p) =>
+        [p.sku, p.name, p.category].some((v) => v?.toLowerCase().includes(term)),
+      )
+    : products
+  // A product keeps its category even if the list has not caught up with it yet.
+  const options = categories.map((c) => c.name)
+  if (editing?.category && !options.includes(editing.category)) options.push(editing.category)
   const closeViewer = useCallback(() => setViewing(null), [])
   const patch = (p) => setEditing((c) => (c ? { ...c, ...p } : c))
 
@@ -222,6 +233,14 @@ export default function ProductsPage() {
     if (!editing || busy || readingImage) return
     if (!editing.name.trim()) {
       setErrors({ name: 'Product name is required.' })
+      return
+    }
+    if (editing.price == null || !(editing.price >= 0)) {
+      setErrors({ price: 'Selling price is required (0 or more).' })
+      return
+    }
+    if (!editing.category?.trim()) {
+      setErrors({ category: 'Category is required.' })
       return
     }
     const whole = (v) => v === undefined || v === null || (Number.isInteger(v) && v >= 0)
@@ -326,81 +345,90 @@ export default function ProductsPage() {
               }
             />
           ) : (
-            <table className="table responsive">
-              <thead>
-                <tr>
-                  <th>Product name</th>
-                  <th>Category</th>
-                  <th className="num">Selling price</th>
-                  {settings.stockCounting && <th className="num">Current quantity</th>}
-                  {settings.stockCounting && <th>Status</th>}
-                  <th>
-                    <span className="sr-only">Actions</span>
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {products.map((p) => (
-                  <tr key={p.id}>
-                    <td>
-                      <div className="product-cell">
-                        {p.image ? (
-                          <button
-                            type="button"
-                            className="thumb-btn"
-                            aria-label={`View image of ${p.name}`}
-                            onClick={() => view(p)}
-                          >
-                            <img className="thumb" src={p.image} alt="" />
-                          </button>
-                        ) : (
-                          <span className="avatar-sm" aria-hidden="true">
-                            {p.name[0]?.toUpperCase()}
-                          </span>
-                        )}
-                        <div>
-                          <div className="strong">{p.name}</div>
-                          {(p.sku || p.description) && (
-                            <div className="hint">
-                              {[p.sku, p.description].filter(Boolean).join(' · ')}
-                            </div>
-                          )}
-                        </div>
-                      </div>
-                    </td>
-                    <td className="hide-sm">{p.category ?? '–'}</td>
-                    <td className="num">{p.price != null ? money(p.price) : '–'}</td>
-                    {settings.stockCounting && (
-                      <td className="num strong">{p.trackStock ? (p.stock ?? 0) : '–'}</td>
-                    )}
-                    {settings.stockCounting && (
-                      <td>
-                        <StatusBadge p={p} />
-                      </td>
-                    )}
-                    <td className="num">
-                      {settings.stockCounting && p.trackStock && can('products', 'edit') && (
-                        <button
-                          className="btn btn-link"
-                          onClick={() => {
-                            if (busy) return
-                            setEditing(null)
-                            setAdjustingId(p.id)
-                          }}
-                        >
-                          Adjust stock
-                        </button>
-                      )}
-                      {can('products', 'edit') && (
-                        <button className="btn btn-link" onClick={() => open(p)}>
-                          Edit
-                        </button>
-                      )}
-                    </td>
+            <>
+              <input
+                className="input table-search"
+                type="search"
+                placeholder="Search by code, name or category…"
+                aria-label="Search products"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+              />
+              <table className="table responsive">
+                <thead>
+                  <tr>
+                    <th>Product code</th>
+                    <th>Product name</th>
+                    <th>Category</th>
+                    <th className="num">Selling price</th>
+                    {settings.stockCounting && <th className="num">Current quantity</th>}
+                    {settings.stockCounting && <th>Status</th>}
+                    <th>
+                      <span className="sr-only">Actions</span>
+                    </th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody>
+                  {shown.map((p) => (
+                    <tr key={p.id}>
+                      <td className="hide-sm">{p.sku ?? '–'}</td>
+                      <td>
+                        <div className="product-cell">
+                          {p.image ? (
+                            <button
+                              type="button"
+                              className="thumb-btn"
+                              aria-label={`View image of ${p.name}`}
+                              onClick={() => view(p)}
+                            >
+                              <img className="thumb" src={p.image} alt="" />
+                            </button>
+                          ) : (
+                            <span className="avatar-sm" aria-hidden="true">
+                              {p.name[0]?.toUpperCase()}
+                            </span>
+                          )}
+                          <div>
+                            <div className="strong">{p.name}</div>
+                            {p.description && <div className="hint">{p.description}</div>}
+                          </div>
+                        </div>
+                      </td>
+                      <td className="hide-sm">{p.category ?? '–'}</td>
+                      <td className="num">{p.price != null ? money(p.price) : '–'}</td>
+                      {settings.stockCounting && (
+                        <td className="num strong">{p.trackStock ? (p.stock ?? 0) : '–'}</td>
+                      )}
+                      {settings.stockCounting && (
+                        <td>
+                          <StatusBadge p={p} />
+                        </td>
+                      )}
+                      <td className="num">
+                        {settings.stockCounting && p.trackStock && can('products', 'edit') && (
+                          <button
+                            className="btn btn-link"
+                            onClick={() => {
+                              if (busy) return
+                              setEditing(null)
+                              setAdjustingId(p.id)
+                            }}
+                          >
+                            Adjust stock
+                          </button>
+                        )}
+                        {can('products', 'edit') && (
+                          <button className="btn btn-link" onClick={() => open(p)}>
+                            Edit
+                          </button>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              {shown.length === 0 && <p className="hint">No products match “{search.trim()}”.</p>}
+            </>
           )}
           {settings.stockCounting && products.length > 0 && (
             <p className="tip">
@@ -428,7 +456,8 @@ export default function ProductsPage() {
                 )}
               </Field>
               <Field
-                label="Selling price (optional)"
+                label="Selling price"
+                error={errors.price}
                 hint="You can also type a price when making a sale."
               >
                 {(id) => (
@@ -455,28 +484,28 @@ export default function ProductsPage() {
                   />
                 )}
               </Field>
-              <Field label="Category (optional)">
+              <Field label="Category" error={errors.category}>
                 {(id) => (
-                  <input
+                  <select
                     id={id}
                     className="input"
-                    maxLength={100}
                     value={editing.category ?? ''}
                     onChange={(e) => patch({ category: e.target.value })}
-                  />
+                  >
+                    <option value="">Select a category</option>
+                    {options.map((name) => (
+                      <option key={name} value={name}>
+                        {name}
+                      </option>
+                    ))}
+                  </select>
                 )}
               </Field>
-              <Field label="SKU / product code (optional)">
-                {(id) => (
-                  <input
-                    id={id}
-                    className="input"
-                    maxLength={100}
-                    value={editing.sku ?? ''}
-                    onChange={(e) => patch({ sku: e.target.value })}
-                  />
-                )}
-              </Field>
+              {options.length === 0 && (
+                <p className="hint">
+                  No categories yet. <a href="/categories">Add a category</a> first.
+                </p>
+              )}
               <Field label="Image (optional)" hint="JPG, PNG or WEBP photo" error={errors.image}>
                 {(id) => (
                   <input

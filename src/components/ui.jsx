@@ -1,4 +1,4 @@
-import { useId } from 'react'
+import { useId, useState } from 'react'
 /** Tap-able chips instead of long drop-downs (BRS 17.1). */
 export function ChipGroup({ label, options, value, onChange }) {
   return (
@@ -54,12 +54,40 @@ export function Spinner({ label }) {
     </output>
   )
 }
-/** A button that shows a spinner and cannot be pressed again while its action is running. */
-export function BusyButton({ busy, busyText, className = 'btn', disabled, children, ...props }) {
+/**
+ * A button that shows a spinner and cannot be pressed again while its action is running: either while
+ * `busy` is set, or until the promise returned by `onClick` settles. Icon buttons need no `busyText`.
+ */
+export function BusyButton({
+  busy,
+  busyText,
+  className = 'btn',
+  disabled,
+  onClick,
+  children,
+  ...props
+}) {
+  const [pending, setPending] = useState(false)
+  const working = Boolean(busy || pending)
+  const click =
+    onClick &&
+    ((e) => {
+      const result = onClick(e)
+      if (!result?.then) return
+      setPending(true)
+      const done = () => setPending(false)
+      result.then(done, done)
+    })
   return (
-    <button {...props} className={className} disabled={busy || disabled} aria-busy={busy}>
-      {busy && <span className="spinner" aria-hidden="true" />}
-      {busy ? busyText : children}
+    <button
+      {...props}
+      className={className}
+      onClick={click}
+      disabled={working || disabled}
+      aria-busy={working}
+    >
+      {working && <span className="spinner" aria-hidden="true" />}
+      {working ? busyText : children}
     </button>
   )
 }
@@ -72,12 +100,6 @@ export function EmptyState({ title, text, action }) {
     </div>
   )
 }
-export function Toast({ message, tone = 'success' }) {
-  return message ? (
-    <output className={tone === 'error' ? 'toast toast-error' : 'toast'}>{message}</output>
-  ) : null
-}
-
 export function StatCard({ label, value, note, tone = '' }) {
   return (
     <div className={`stat ${tone}`}>

@@ -4,6 +4,7 @@ import { fetchCustomers, removeCustomer, saveCustomer } from '@/store/slices/cus
 import { useState } from 'react'
 import { BusyButton, EmptyState, Field, Spinner } from '@/components/ui'
 import { findByEmail } from '@/lib/customers'
+import { contactErrors } from '@/lib/validation'
 import { initials, money, shortDate, uid } from '@/lib/format'
 const blank = () => ({ id: uid(), name: '' })
 export default function CustomersPage() {
@@ -16,6 +17,7 @@ export default function CustomersPage() {
   const [editing, setEditing] = useState(null)
   const [nameError, setNameError] = useState('')
   const [emailError, setEmailError] = useState('')
+  const [phoneError, setPhoneError] = useState('')
   const [busy, setBusy] = useState(null) // 'save' | 'delete' while the server is working
   const loading = status === 'idle' || status === 'loading'
   /** Opens a customer (or closes the form) without carrying over the last one's errors. */
@@ -24,6 +26,7 @@ export default function CustomersPage() {
     setEditing(customer)
     setNameError('')
     setEmailError('')
+    setPhoneError('')
   }
   const q = query.trim().toLowerCase()
   const list = customers.filter((c) =>
@@ -36,15 +39,18 @@ export default function CustomersPage() {
     if (!editing || busy) return
     const name = editing.name.trim()
     const email = editing.email?.trim() ?? ''
+    const phone = editing.phone?.trim() ?? ''
+    const missing = contactErrors(phone, email)
     // An unchanged email is not re-checked, so older records that share one can still be edited.
     const saved = customers.find((c) => c.id === editing.id)
     const changed = email.toLowerCase() !== (saved?.email?.trim().toLowerCase() ?? '')
     const owner = changed ? findByEmail(customers, email, editing.id) : undefined
     setNameError(name ? '' : 'Customer name is required.')
-    setEmailError(owner ? `${owner.name} already uses this email address.` : '')
-    if (!name || owner) return
+    setPhoneError(missing.phone ?? '')
+    setEmailError(missing.email ?? (owner ? `${owner.name} already uses this email address.` : ''))
+    if (!name || owner || missing.phone || missing.email) return
     setBusy('save')
-    dispatch(saveCustomer({ item: { ...editing, name, email }, message: 'Customer saved' }))
+    dispatch(saveCustomer({ item: { ...editing, name, phone, email }, message: 'Customer saved' }))
       .unwrap()
       .then(() => setEditing(null))
       .catch(() => {}) // the error toast is shown by the ui slice
@@ -161,19 +167,23 @@ export default function CustomersPage() {
                 />
               )}
             </Field>
-            <Field label="Phone number (optional)">
+            <Field label="Phone number" error={phoneError} required>
               {(id) => (
                 <input
                   id={id}
                   className="input"
                   type="tel"
                   value={editing.phone ?? ''}
-                  onChange={(e) => patch({ phone: e.target.value })}
+                  onChange={(e) => {
+                    patch({ phone: e.target.value })
+                    setPhoneError('')
+                  }}
                 />
               )}
             </Field>
             <Field
-              label="Email address (optional)"
+              label="Email address"
+              required
               hint="Used to send quotes and invoices."
               error={emailError}
             >

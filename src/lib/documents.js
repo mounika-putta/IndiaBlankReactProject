@@ -42,9 +42,8 @@ export const inTab = (doc, tab) =>
   (tab === 'Invoices' && doc.type === 'Invoice') ||
   (tab === 'Receipts' && hasReceipt(doc))
 
-/** Reads ?open=<id> from the hash (the router drops the query part of the route). */
-export const openedFromHash = () => {
-  const q = window.location.hash.split('?')[1]
-  const id = Number(new URLSearchParams(q ?? '').get('open'))
+/** Reads ?open=<id> from the address (the route itself has no query part). */
+export const openedFromUrl = () => {
+  const id = Number(new URLSearchParams(window.location.search).get('open'))
   return Number.isFinite(id) && id > 0 ? id : null
 }

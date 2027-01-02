@@ -1,7 +1,8 @@
-import { fireEvent, render, screen, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import { Provider } from 'react-redux'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { navigate } from '@/lib/router'
 import App from '@/app/App'
 import { makeStore } from '@/store/index'
 
@@ -162,7 +163,15 @@ function mockApi({ login = owner } = {}) {
             isActive: true,
             restrictedScreens: [],
           },
-          { id: 5, name: 'Sam', contact: 'sam@x.co', roleId: 2, role: 'Cashier', isActive: true, restrictedScreens: [] },
+          {
+            id: 5,
+            name: 'Sam',
+            contact: 'sam@x.co',
+            roleId: 2,
+            role: 'Cashier',
+            isActive: true,
+            restrictedScreens: [],
+          },
         ])
       if (path === '/users' && method === 'POST')
         return json({ ...JSON.parse(init.body), id: 20, role: 'Cashier', password: undefined })
@@ -171,7 +180,8 @@ function mockApi({ login = owner } = {}) {
         roleList.unshift(added)
         return json(added)
       }
-      if (path.startsWith('/roles/') && method === 'PUT') return json({ ...JSON.parse(init.body), people: 0 })
+      if (path.startsWith('/roles/') && method === 'PUT')
+        return json({ ...JSON.parse(init.body), people: 0 })
       if (path.startsWith('/roles/') && method === 'DELETE')
         return new Response(null, { status: 204 })
       if (path === '/quotes/7/payments' && method === 'POST') {
@@ -206,12 +216,41 @@ function mockApi({ login = owner } = {}) {
       }
       if (path === '/platform/businesses' && method === 'GET')
         return json([
-          { id: 13, name: 'Mounika Bakes', users: 2, activeUsers: 2, roles: 3, customers: 4, products: 1, sales: 7, quotes: 0 },
+          {
+            id: 13,
+            name: 'Mounika Bakes',
+            users: 2,
+            activeUsers: 2,
+            roles: 3,
+            customers: 4,
+            products: 1,
+            sales: 7,
+            quotes: 0,
+          },
         ])
       if (path === '/platform/businesses/13')
         return json({
-          summary: { id: 13, name: 'Mounika Bakes', users: 2, activeUsers: 2, roles: 3, customers: 4, products: 1, sales: 7, quotes: 0 },
-          users: [{ id: 14, name: 'Mounika', contact: 'm@x.co', role: 'Tenant', isActive: true, screens: ['sales'] }],
+          summary: {
+            id: 13,
+            name: 'Mounika Bakes',
+            users: 2,
+            activeUsers: 2,
+            roles: 3,
+            customers: 4,
+            products: 1,
+            sales: 7,
+            quotes: 0,
+          },
+          users: [
+            {
+              id: 14,
+              name: 'Mounika',
+              contact: 'm@x.co',
+              role: 'Tenant',
+              isActive: true,
+              screens: ['sales'],
+            },
+          ],
           roles: [],
           activity: [],
         })
@@ -236,7 +275,7 @@ const signIn = (contact = 'thandi@email.co.za', password = 'secret123') => {
 
 describe('App', () => {
   beforeEach(() => {
-    window.location.hash = ''
+    window.history.replaceState(null, '', '/')
   })
   afterEach(() => {
     localStorage.clear()
@@ -251,7 +290,7 @@ describe('App', () => {
 
   it('requires only name, contact and password to register', () => {
     mockApi()
-    window.location.hash = '#/register'
+    window.history.pushState(null, '', '/register')
     renderApp()
     fireEvent.click(screen.getByRole('button', { name: 'Create account' }))
     expect(screen.getByText('Please enter your full name.')).toBeInTheDocument()
@@ -265,7 +304,7 @@ describe('App', () => {
 
   it('rejects badly formatted values and asks a mobile registrant for an email', () => {
     const calls = mockApi()
-    window.location.hash = '#/register'
+    window.history.pushState(null, '', '/register')
     renderApp()
     const type = (label, value) =>
       fireEvent.change(screen.getByLabelText(label), { target: { value } })
@@ -283,7 +322,7 @@ describe('App', () => {
 
   it('registers without signing in and asks the user to check their email', async () => {
     mockApi()
-    window.location.hash = '#/register'
+    window.history.pushState(null, '', '/register')
     renderApp()
     const type = (label, value) =>
       fireEvent.change(screen.getByLabelText(label), { target: { value } })
@@ -301,7 +340,7 @@ describe('App', () => {
 
   it('shows the expiry message and a resend option for an old activation link', async () => {
     mockApi()
-    window.location.hash = '#/activate?token=old'
+    window.history.pushState(null, '', '/activate?token=old')
     renderApp()
     expect(
       await screen.findByText(
@@ -346,7 +385,6 @@ describe('App', () => {
     const calls = mockApi({ login: cashier })
     renderApp()
     signIn('cashier@shop.co.za')
-    fireEvent.click(await screen.findByRole('button', { name: 'Go to dashboard →' }))
     await screen.findByRole('heading', { name: 'Dashboard' })
     const nav = screen.getByRole('navigation', { name: 'Main' })
     expect(within(nav).getByRole('link', { name: /Customers/ })).toBeInTheDocument()
@@ -458,6 +496,7 @@ describe('App', () => {
     )
     renderApp()
     signIn()
+    fireEvent.click(await screen.findByRole('button', { name: 'Go to dashboard →' }))
     await screen.findByRole('heading', { name: 'Dashboard' })
     const nav = screen.getByRole('navigation', { name: 'Main' })
     fireEvent.click(within(nav).getByRole('link', { name: /Customers/ }))
@@ -467,18 +506,27 @@ describe('App', () => {
 
     fireEvent.click(screen.getByRole('button', { name: '+ Add customer' }))
     type('Customer name', 'Someone Else')
-    type('Email address (optional)', ' LINDI@mail.co.za ')
+    type('Phone number', '082 123 4567')
+    type('Email address', ' LINDI@mail.co.za ')
     fireEvent.click(screen.getByRole('button', { name: 'Save customer' }))
     expect(screen.getByText('Lindiwe Ndlovu already uses this email address.')).toBeInTheDocument()
     expect(calls).not.toContain('POST /customers')
 
-    window.location.hash = '#/quotes/new'
+    act(() => navigate('/quotes/new'))
     await screen.findByRole('button', { name: 'Save quote' })
     type('Customer', 'Ben Dube')
-    type('Email address (optional)', 'ben@mail.co.za')
+    fireEvent.click(screen.getByRole('button', { name: 'Save quote' })) // no contact details yet
+    type('Customer', 'Lindiwe Ndlovu')
+    expect(screen.getByLabelText('Email address')).toHaveValue('lindi@mail.co.za')
+    expect(screen.getByLabelText('Email address')).toHaveAttribute('readonly')
+    type('Customer', 'Ben Dube')
+    fireEvent.click(await screen.findByRole('button', { name: 'Save quote' }))
+    expect(calls).not.toContain('POST /quotes')
+    type('Phone number', '082 765 4321')
+    type('Email address', 'ben@mail.co.za')
     type('Line 1 description', 'Cake box')
     expect(screen.getByLabelText('Line 1 price')).toHaveValue(45)
-    fireEvent.click(screen.getByRole('button', { name: 'Save quote' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Save quote' }))
     await screen.findByText('Quote saved')
     const [customer, quote] = calls.filter((c) => typeof c === 'object')
     expect(customer).toMatchObject({ name: 'Ben Dube', email: 'ben@mail.co.za' })
@@ -498,7 +546,7 @@ describe('App', () => {
   })
 
   it('asks for a reset link without saying whether the account exists', async () => {
-    window.location.hash = '#/forgot'
+    window.history.pushState(null, '', '/forgot')
     const calls = mockApi()
     renderApp()
 
@@ -516,7 +564,7 @@ describe('App', () => {
   })
 
   it('checks the reset link and both passwords before resetting', async () => {
-    window.location.hash = '#/reset?token=good'
+    window.history.pushState(null, '', '/reset?token=good')
     const calls = mockApi()
     renderApp()
 
@@ -535,7 +583,7 @@ describe('App', () => {
   })
 
   it('shows no password fields for an expired reset link', async () => {
-    window.location.hash = '#/reset?token=old'
+    window.history.pushState(null, '', '/reset?token=old')
     mockApi()
     renderApp()
 
@@ -550,7 +598,7 @@ describe('App', () => {
     signIn()
     fireEvent.click(await screen.findByRole('button', { name: 'Go to dashboard →' }))
     await screen.findByRole('heading', { name: 'Dashboard' })
-    window.location.hash = '#/settings'
+    act(() => navigate('/settings'))
     await screen.findByRole('heading', { name: 'Change password' })
 
     const submit = () => fireEvent.click(screen.getByRole('button', { name: 'Change password' }))
@@ -586,6 +634,10 @@ describe('App', () => {
     // Add a role with the matrix.
     fireEvent.click(screen.getByRole('button', { name: 'Add role' }))
     fireEvent.change(screen.getByLabelText('Role name'), { target: { value: 'Stock helper' } })
+    // Screen mapping is compulsory.
+    fireEvent.click(screen.getByRole('button', { name: 'Save role' }))
+    expect(screen.getByText('Select at least one screen for this role.')).toBeInTheDocument()
+    expect(calls).not.toContain('POST /roles')
     fireEvent.click(screen.getByLabelText('Products & stock – add'))
     expect(screen.getByLabelText('Products & stock – view')).toBeChecked() // add implies view
     fireEvent.click(screen.getByRole('button', { name: 'Save role' }))
@@ -602,7 +654,6 @@ describe('App', () => {
     mockApi({ login: cashier })
     renderApp()
     signIn('cashier@shop.co.za')
-    fireEvent.click(await screen.findByRole('button', { name: 'Go to dashboard →' }))
     await screen.findByRole('heading', { name: 'Dashboard' })
     const nav = screen.getByRole('navigation', { name: 'Main' })
     expect(within(nav).queryByRole('button', { name: /User Management/ })).toBeNull()
@@ -659,29 +710,29 @@ describe('App', () => {
     expect(calls.bodies['PUT /users/5'].grantedScreens).toEqual(['reports'])
   })
 
-  it('shows All Businesses to the platform Owner only, read only', async () => {
+  const signInAsPlatformOwner = async () => {
     mockApi({ login: { ...owner, user: { ...owner.user, isPlatformOwner: true } } })
     renderApp()
     signIn()
-    fireEvent.click(await screen.findByRole('button', { name: 'Go to dashboard →' }))
-    await screen.findByRole('heading', { name: 'Dashboard' })
-    const nav = within(screen.getByRole('navigation', { name: 'Main' }))
-    fireEvent.click(nav.getByRole('link', { name: 'All Businesses' }))
+    return within(await screen.findByRole('navigation', { name: 'Main' }))
+  }
+
+  it('gives the platform Owner only Tenant Registration and All Businesses', async () => {
+    const nav = await signInAsPlatformOwner()
+    expect(nav.getAllByRole('link').map((a) => a.getAttribute('href'))).toEqual([
+      '/tenant-registration',
+      '/tenants',
+    ])
     expect(await screen.findByText('Mounika Bakes')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'View Mounika Bakes' }))
     expect(await screen.findByText('m@x.co')).toBeInTheDocument()
   })
 
-  it('platform Owner sees every business on Team & roles instead of a workspace of their own', async () => {
-    mockApi({ login: { ...owner, user: { ...owner.user, isPlatformOwner: true } } })
-    renderApp()
-    signIn()
-    fireEvent.click(await screen.findByRole('button', { name: 'Go to dashboard →' }))
-    await screen.findByRole('heading', { name: 'Dashboard' })
-    fireEvent.click(within(screen.getByRole('navigation', { name: 'Main' })).getByRole('link', { name: 'Team & Roles' }))
-    fireEvent.change(await screen.findByLabelText('Select Business'), { target: { value: '13' } })
-    expect(await screen.findByText('m@x.co')).toBeInTheDocument()
-    expect(screen.queryByLabelText('Select Role')).toBeNull() // no editing of someone else's business
+  it('asks the platform Owner for a business name when registering a tenant', async () => {
+    const nav = await signInAsPlatformOwner()
+    fireEvent.click(nav.getByRole('link', { name: 'Tenant Registration' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Register tenant' }))
+    expect(await screen.findByText('Enter the business name.')).toBeInTheDocument()
   })
 
   it('does not show All Businesses to a business owner', async () => {
@@ -690,7 +741,11 @@ describe('App', () => {
     signIn()
     fireEvent.click(await screen.findByRole('button', { name: 'Go to dashboard →' }))
     await screen.findByRole('heading', { name: 'Dashboard' })
-    expect(within(screen.getByRole('navigation', { name: 'Main' })).queryByRole('link', { name: 'All Businesses' })).toBeNull()
+    expect(
+      within(screen.getByRole('navigation', { name: 'Main' })).queryByRole('link', {
+        name: 'All Businesses',
+      }),
+    ).toBeNull()
   })
 
   it('User Management refuses a user with no role', async () => {
@@ -717,7 +772,6 @@ describe('App', () => {
     mockApi({ login: cashier })
     renderApp()
     signIn('cashier@shop.co.za')
-    fireEvent.click(await screen.findByRole('button', { name: 'Go to dashboard →' }))
     await screen.findByRole('heading', { name: 'Dashboard' })
     const nav = screen.getByRole('navigation', { name: 'Main' })
     expect(within(nav).queryByRole('button', { name: /User Management/ })).toBeNull()
@@ -767,7 +821,7 @@ describe('App', () => {
     expect(calls).toContain('GET /customers')
   })
 
-  it('sends the business details with the registration and requires a name for them', async () => {
+  it('registers without a business when only other business fields are filled', async () => {
     mockApi()
     const base = globalThis.fetch
     let sent
@@ -778,7 +832,32 @@ describe('App', () => {
         return base(url, init)
       }),
     )
-    window.location.hash = '#/register'
+    window.history.pushState(null, '', '/register')
+    renderApp()
+    const type = (label, value) =>
+      fireEvent.change(screen.getByLabelText(label), { target: { value } })
+    type('Full name', 'Thandi Mokoena')
+    type('Email address or mobile number', 'thandi@email.co.za')
+    type('Password', 'Str0ng!pass')
+    type('Confirm password', 'Str0ng!pass')
+    type('Business address', 'hyd')
+    fireEvent.click(screen.getByRole('button', { name: 'Create account' }))
+    await screen.findByRole('heading', { name: 'Check your email' })
+    expect(sent).toMatchObject({ businessName: '', businessAddress: '' })
+  })
+
+  it('sends the business details with the registration when a business name is given', async () => {
+    mockApi()
+    const base = globalThis.fetch
+    let sent
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url, init = {}) => {
+        if (new URL(url).pathname === '/api/auth/register') sent = JSON.parse(init.body)
+        return base(url, init)
+      }),
+    )
+    window.history.pushState(null, '', '/register')
     renderApp()
     const type = (label, value) =>
       fireEvent.change(screen.getByLabelText(label), { target: { value } })
@@ -787,10 +866,6 @@ describe('App', () => {
     type('Password', 'Str0ng!pass')
     type('Confirm password', 'Str0ng!pass')
     type('VAT number', '4123456789')
-    fireEvent.click(screen.getByRole('button', { name: 'Create account' }))
-    expect(screen.getByText(/Enter your business name, or leave/)).toBeInTheDocument()
-    expect(sent).toBeUndefined()
-
     type('Business name', 'Thandi Bakes')
     fireEvent.click(screen.getByRole('button', { name: 'Food' }))
     fireEvent.click(screen.getByRole('button', { name: 'Create account' }))
@@ -800,5 +875,60 @@ describe('App', () => {
       businessType: 'Food',
       vatNumber: '4123456789',
     })
+  })
+
+  it('adds a new quotation item to the products with its price and stock', async () => {
+    const calls = mockApi()
+    const base = globalThis.fetch
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url, init = {}) => {
+        const path = new URL(url).pathname.replace(/^\/api/, '')
+        if (init.method !== 'POST' || !['/customers', '/products', '/quotes'].includes(path))
+          return base(url, init)
+        const sent = JSON.parse(init.body)
+        ;(calls.bodies ??= {})[`POST ${path}`] = sent
+        return new Response(JSON.stringify({ ...sent, id: 40 }))
+      }),
+    )
+    renderApp()
+    signIn()
+    await screen.findByRole('button', { name: 'Go to dashboard →' })
+    act(() => navigate('/quotes/new'))
+    const type = (label, value) =>
+      fireEvent.change(screen.getByLabelText(label), { target: { value } })
+    await screen.findByRole('button', { name: 'Save quote' })
+    type('Customer', 'Ben Dube')
+    type('Phone number', '082 765 4321')
+    type('Email address', 'ben@mail.co.za')
+    type('Line 1 description', 'Ribbon')
+    type('Line 1 price', '12')
+    type('Line 1 stock', '30')
+    fireEvent.click(screen.getByRole('button', { name: 'Save quote' }))
+    await screen.findByRole('heading', { name: 'Quotes & invoices' })
+    expect(calls.bodies['POST /products']).toMatchObject({
+      name: 'Ribbon',
+      price: 12,
+      trackStock: true,
+      stock: 30,
+    })
+  })
+
+  it('uses plain addresses and sends a role away from screens it may not open', async () => {
+    mockApi({ login: cashier })
+    renderApp()
+    signIn('cashier@shop.co.za')
+    await screen.findByRole('heading', { name: 'Dashboard' })
+    expect(screen.queryByRole('button', { name: 'Go to dashboard →' })).toBeNull() // Setup is the Tenant's
+    act(() => navigate('/expenses'))
+    await screen.findByRole('heading', { name: 'Dashboard' })
+    expect(window.location.pathname).toBe('/dashboard')
+    act(() => navigate('/users'))
+    expect(window.location.pathname).toBe('/dashboard')
+    fireEvent.click(
+      within(screen.getByRole('navigation', { name: 'Main' })).getByRole('link', { name: /Sales/ }),
+    )
+    expect(window.location.pathname).toBe('/sales')
+    expect(window.location.hash).toBe('')
   })
 })

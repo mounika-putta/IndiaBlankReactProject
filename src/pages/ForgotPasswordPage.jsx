@@ -1,7 +1,7 @@
 import { useState } from 'react'
 
 import AuthLayout from '@/components/AuthLayout'
-import { Field } from '@/components/ui'
+import { BusyButton, Field } from '@/components/ui'
 import { fieldErrors, rules } from '@/lib/validation'
 import authService from '@/services/authService'
 
@@ -76,14 +76,14 @@ export default function ForgotPasswordPage() {
                 />
               )}
             </Field>
-            <button className="btn btn-block" type="submit" disabled={busy}>
+            <BusyButton className="btn btn-block" type="submit" busy={busy} busyText="Sending…">
               Send reset link
-            </button>
+            </BusyButton>
           </form>
         </>
       )}
       <p className="center">
-        <a href="#/login" className="strong">
+        <a href="/login" className="strong">
           Back to sign in
         </a>
       </p>

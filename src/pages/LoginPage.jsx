@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react'
 import AuthLayout from '@/components/AuthLayout'
 import PasswordInput from '@/components/PasswordInput'
 import ResendActivation from '@/components/ResendActivation'
-import { Field } from '@/components/ui'
+import { BusyButton, Field } from '@/components/ui'
 export default function LoginPage() {
   const dispatch = useDispatch()
   const { status, error, errorCode } = useSelector((s) => s.auth)
@@ -51,19 +51,24 @@ export default function LoginPage() {
             />
           )}
         </Field>
-        <button className="btn btn-block" type="submit" disabled={status === 'loading'}>
+        <BusyButton
+          className="btn btn-block"
+          type="submit"
+          busy={status === 'loading'}
+          busyText="Signing in…"
+        >
           Sign in
-        </button>
+        </BusyButton>
       </form>
       {errorCode === 'activation_required' && <ResendActivation contact={contact.trim()} />}
       <p className="center">
-        <a className="btn-link btn" href="#/forgot">
+        <a className="btn-link btn" href="/forgot">
           Forgot password?
         </a>
       </p>
       <p className="center">
         New here?{' '}
-        <a href="#/register" className="strong">
+        <a href="/register" className="strong">
           Create an account
         </a>
       </p>

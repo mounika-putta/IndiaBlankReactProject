@@ -12,8 +12,16 @@ const NAV = [
   { path: '/income', label: 'Income', icon: 'I' },
   { path: '/expenses', label: 'Expenses', icon: 'E' },
   { path: '/products', label: 'Products & Stock', icon: 'P', module: 'productList' },
+  {
+    path: '/categories',
+    label: 'Categories',
+    icon: 'G',
+    module: 'productList',
+    section: 'products', // shares the Products permissions
+  },
   { path: '/reports', label: 'Reports', icon: 'R' },
   { path: '/team', label: 'Team & Roles', icon: 'T' },
+  { path: '/tenant-registration', label: 'Tenant Registration', icon: 'N', platformOnly: true },
   { path: '/tenants', label: 'All Businesses', icon: 'B', platformOnly: true },
   {
     // Dropdown: roles and the people who hold them (Owner only; the API enforces the same rule).
@@ -31,22 +39,24 @@ const SidebarMark = ({ logo }) =>
   logo ? (
     <img className="logo-mark" src={logo} alt="Business logo" />
   ) : (
-    <span className="logo-mark">S</span>
+    <img className="logo-mark" src="/itsa-mark.png" alt="ITSA logo" />
   )
 export default function AppShell({ route, title, action, children }) {
   const dispatch = useDispatch()
   const userName = useSelector((s) => s.auth.user?.name ?? '')
   const settings = useSelector((s) => s.settings)
-  const onSignOut = () => dispatch(logoutUser()).then(() => navigate('/login'))
+  const onSignOut = () => dispatch(logoutUser()).then(() => navigate('/login', { replace: true }))
   // Modules switched off are hidden from navigation (BR-17).
   const { can, isOwner, isPlatformOwner } = usePermissions()
   // Hide switched-off modules (BR-17) and sections the role cannot open (BR-20).
   const items = NAV.filter((i) => {
+    // The platform Owner has no business of their own, so gets only the platform screens.
+    if (isPlatformOwner) return Boolean(i.platformOnly)
+    if (i.platformOnly) return false
     if (i.module === 'productList' && !settings.productList) return false
     if (i.module === 'quotes' && !settings.quotesModule) return false
-    if (i.platformOnly) return isPlatformOwner
     if (i.ownerOnly) return isOwner // User Management is for the Owner only
-    return can(i.path.slice(1))
+    return can(i.section ?? i.path.slice(1))
   })
   const current = (p) => (route === p || route.startsWith(`${p}/`) ? 'page' : undefined)
   const isCurrent = (i) => current(i.path) ?? (i.also ? current(i.also) : undefined)
@@ -62,7 +72,7 @@ export default function AppShell({ route, title, action, children }) {
     items.map((i) => {
       if (!i.children) {
         return (
-          <a key={i.path} href={`#${i.path}`} aria-current={isCurrent(i)} onClick={onNavigate}>
+          <a key={i.path} href={i.path} aria-current={isCurrent(i)} onClick={onNavigate}>
             <span className="nav-ico" aria-hidden="true">
               {i.icon}
             </span>
@@ -92,7 +102,7 @@ export default function AppShell({ route, title, action, children }) {
           {open && (
             <div className="nav-sub" id={`sub-${i.key}`}>
               {i.children.map((c) => (
-                <a key={c.path} href={`#${c.path}`} aria-current={current(c.path)} onClick={onNavigate}>
+                <a key={c.path} href={c.path} aria-current={current(c.path)} onClick={onNavigate}>
                   {c.label}
                 </a>
               ))}
@@ -115,9 +125,9 @@ export default function AppShell({ route, title, action, children }) {
           {renderItems()}
         </nav>
         <div className="nav-foot">
-          <a href="#/settings">Settings</a>
+          <a href="/settings">Settings</a>
           <a
-            href="#/login"
+            href="/login"
             onClick={(e) => {
               e.preventDefault()
               onSignOut()
@@ -141,14 +151,16 @@ export default function AppShell({ route, title, action, children }) {
           </button>
           <h1>{title}</h1>
           <div className="topbar-right">
-            <input
-              className="input search"
-              type="search"
-              placeholder="Search customers, sales…"
-              aria-label="Search"
-            />
+            {!isPlatformOwner && (
+              <input
+                className="input search"
+                type="search"
+                placeholder="Search customers, sales…"
+                aria-label="Search"
+              />
+            )}
             {action && (
-              <a className="btn btn-desktop" href={`#${action.to}`}>
+              <a className="btn btn-desktop" href={action.to}>
                 {action.label}
               </a>
             )}
@@ -173,11 +185,11 @@ export default function AppShell({ route, title, action, children }) {
               </span>
             </div>
             {renderItems(closeMenu)}
-            <a href="#/settings" onClick={closeMenu}>
+            <a href="/settings" onClick={closeMenu}>
               Settings & help
             </a>
             <a
-              href="#/login"
+              href="/login"
               onClick={(e) => {
                 e.preventDefault()
                 closeMenu()
@@ -190,33 +202,47 @@ export default function AppShell({ route, title, action, children }) {
         </div>
       )}
 
-      <nav className="bottom-tabs" aria-label="Mobile">
-        <a href="#/dashboard" aria-current={current('/dashboard')}>
-          Home
-        </a>
-        <a href="#/sales" aria-current={current('/sales')}>
-          Sales
-        </a>
-        {settings.productList ? (
-          <a href="#/products" aria-current={current('/products')}>
-            Products
-          </a>
-        ) : (
-          <a href="#/income" aria-current={current('/income')}>
-            Income
-          </a>
-        )}
-        <a href="#/customers" aria-current={current('/customers')}>
-          Customers
-        </a>
-      </nav>
-      <a
-        className="fab"
-        href={action?.to ? `#${action.to}` : '#/sales/new'}
-        aria-label={action?.label ?? 'Add sale'}
-      >
-        +
-      </a>
+      {!isPlatformOwner && (
+        <>
+          <nav className="bottom-tabs" aria-label="Mobile">
+            {can('dashboard') && (
+              <a href="/dashboard" aria-current={current('/dashboard')}>
+                Home
+              </a>
+            )}
+            {can('sales') && (
+              <a href="/sales" aria-current={current('/sales')}>
+                Sales
+              </a>
+            )}
+            {settings.productList && can('products') ? (
+              <a href="/products" aria-current={current('/products')}>
+                Products
+              </a>
+            ) : (
+              can('income') && (
+                <a href="/income" aria-current={current('/income')}>
+                  Income
+                </a>
+              )
+            )}
+            {can('customers') && (
+              <a href="/customers" aria-current={current('/customers')}>
+                Customers
+              </a>
+            )}
+          </nav>
+          {(action || can('sales', 'add')) && (
+            <a
+              className="fab"
+              href={action?.to ?? '/sales/new'}
+              aria-label={action?.label ?? 'Add sale'}
+            >
+              +
+            </a>
+          )}
+        </>
+      )}
     </div>
   )
 }

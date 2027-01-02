@@ -75,7 +75,7 @@ export default function MoneyPage({ kind }) {
   const [viewing, setViewing] = useState(null)
   const [loaded, setLoaded] = useState({ key: '', rows: [] })
   const [draft, setDraft] = useState(() =>
-    window.location.hash.includes('new=1') && can(kind, 'add') ? blank(kind) : null,
+    window.location.search.includes('new=1') && can(kind, 'add') ? blank(kind) : null,
   )
   const [errors, setErrors] = useState({})
   const [busy, setBusy] = useState(null) // 'save' | 'delete' while the server is working
@@ -265,10 +265,10 @@ export default function MoneyPage({ kind }) {
     <div className="stack">
       <div className="row-between" style={{ flexWrap: 'wrap' }}>
         <div className="tabs">
-          <a href="#/income" aria-current={isIncome ? 'page' : undefined}>
+          <a href="/income" aria-current={isIncome ? 'page' : undefined}>
             Income
           </a>
-          <a href="#/expenses" aria-current={!isIncome ? 'page' : undefined}>
+          <a href="/expenses" aria-current={!isIncome ? 'page' : undefined}>
             Expenses
           </a>
         </div>

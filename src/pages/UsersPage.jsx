@@ -100,7 +100,10 @@ function UsersPageOwn() {
 
   const setActive = (m, isActive) =>
     dispatch(
-      saveUser({ item: { ...m, isActive }, message: isActive ? 'Access restored' : 'Access removed' }),
+      saveUser({
+        item: { ...m, isActive },
+        message: isActive ? 'Access restored' : 'Access removed',
+      }),
     )
       .unwrap()
       .then(refresh)
@@ -203,7 +206,7 @@ function UsersPageOwn() {
                               >
                                 <PencilIcon />
                               </button>
-                              <button
+                              <BusyButton
                                 className={`icon-btn ${m.isActive ? 'icon-btn-danger' : 'icon-btn-edit'}`}
                                 type="button"
                                 title={m.isActive ? 'Deactivate' : 'Reactivate'}
@@ -211,7 +214,7 @@ function UsersPageOwn() {
                                 onClick={() => setActive(m, !m.isActive)}
                               >
                                 {m.isActive ? <BanIcon /> : <UndoIcon />}
-                              </button>
+                              </BusyButton>
                             </>
                           )}
                         </div>

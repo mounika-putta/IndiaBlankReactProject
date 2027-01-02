@@ -72,7 +72,7 @@ export default function BusinessPage() {
         <button
           className="btn btn-link btn-block"
           type="button"
-          onClick={() => dispatch(logoutUser()).then(() => navigate('/login'))}
+          onClick={() => dispatch(logoutUser()).then(() => navigate('/login', { replace: true }))}
         >
           Sign out
         </button>

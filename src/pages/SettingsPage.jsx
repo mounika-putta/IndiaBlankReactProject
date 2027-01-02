@@ -4,7 +4,7 @@ import { useDispatch, useSelector } from 'react-redux'
 import LogoInput from '@/components/LogoInput'
 import ChangePassword from '@/components/ChangePassword'
 import MyAccount from '@/components/MyAccount'
-import { ChipGroup, Field } from '@/components/ui'
+import { ChipGroup, Field, BusyButton, Spinner } from '@/components/ui'
 import usePermissions from '@/hooks/usePermissions'
 import { BUSINESS_TYPES, fieldErrors, validate } from '@/lib/validation'
 import { saveSettings } from '@/store/slices/settingsSlice'
@@ -19,7 +19,7 @@ function Switch({ settings, dispatch, field, label, hint, disabled }) {
       <input
         type="checkbox"
         checked={settings[field]}
-        disabled={disabled}
+        disabled={disabled || settings.saving}
         onChange={(e) => dispatch(saveSettings({ changes: { [field]: e.target.checked } }))}
       />
       <span>
@@ -133,9 +133,15 @@ export default function SettingsPage() {
               )}
             </Field>
           </div>
-          <button className="btn" type="submit" disabled={!canEdit}>
+          <BusyButton
+            className="btn"
+            type="submit"
+            busy={settings.saving}
+            busyText="Saving…"
+            disabled={!canEdit}
+          >
             Save details
-          </button>
+          </BusyButton>
         </form>
         <MyAccount />
         <ChangePassword />
@@ -144,6 +150,7 @@ export default function SettingsPage() {
       <aside className="stack">
         <div className="card">
           <h2>Switch on only what you need</h2>
+          {settings.saving && <Spinner label="Saving…" />}
           <Switch
             settings={settings}
             dispatch={dispatch}

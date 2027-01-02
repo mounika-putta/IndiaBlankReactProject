@@ -1,6 +1,7 @@
 import { combineReducers, configureStore } from '@reduxjs/toolkit'
 
 import auth, { logoutUser, sessionExpired } from '@/store/slices/authSlice'
+import categories from '@/store/slices/categorySlice'
 import customers from '@/store/slices/customerSlice'
 import expenses from '@/store/slices/expenseSlice'
 import income from '@/store/slices/incomeSlice'
@@ -14,6 +15,7 @@ import users from '@/store/slices/userSlice'
 
 const appReducer = combineReducers({
   auth,
+  categories,
   customers,
   products,
   sales,

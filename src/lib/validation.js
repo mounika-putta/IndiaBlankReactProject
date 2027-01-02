@@ -62,6 +62,16 @@ export const confirmError = (password, confirmation) => {
   if (confirmation !== password) return 'The passwords do not match.'
 }
 
+/** A saved customer needs a mobile number and an email address. Returns only the problems. */
+export const contactErrors = (phone = '', email = '') => {
+  const errors = {}
+  if (!phone.trim()) errors.phone = 'Enter a mobile number.'
+  else if (!isPhone(phone)) errors.phone = 'Enter a valid mobile number (9 to 15 digits).'
+  if (!email.trim()) errors.email = 'Enter an email address.'
+  else if (!isEmail(email)) errors.email = 'Enter a valid email address.'
+  return errors
+}
+
 /** Runs the named rules over `values` and returns only the failures. */
 export const validate = (values, fields) =>
   Object.fromEntries(

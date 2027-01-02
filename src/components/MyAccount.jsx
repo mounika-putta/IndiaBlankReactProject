@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useDispatch, useSelector } from 'react-redux'
 
-import { Field } from '@/components/ui'
+import { BusyButton, Field } from '@/components/ui'
 import { fieldErrors, isEmail, rules } from '@/lib/validation'
 import authService from '@/services/authService'
 import { refreshSession } from '@/store/slices/authSlice'
@@ -14,13 +14,18 @@ export default function MyAccount() {
   const [name, setName] = useState(user.name)
   const [errors, setErrors] = useState({})
 
+  const [saving, setSaving] = useState(false)
+
   const run = async (action, message) => {
+    setSaving(true)
     try {
       await action()
       setErrors({})
       dispatch(showToast(message))
     } catch (err) {
       setErrors(err.errors ? fieldErrors(err.errors) : { form: err.message })
+    } finally {
+      setSaving(false)
     }
   }
 
@@ -69,9 +74,9 @@ export default function MyAccount() {
             />
           )}
         </Field>
-        <button className="btn" type="submit">
+        <BusyButton className="btn" type="submit" busy={saving} busyText="Saving…">
           Save name
-        </button>
+        </BusyButton>
       </form>
     </div>
   )

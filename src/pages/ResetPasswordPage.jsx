@@ -2,8 +2,8 @@ import { useEffect, useState } from 'react'
 
 import AuthLayout from '@/components/AuthLayout'
 import PasswordInput from '@/components/PasswordInput'
-import { Field } from '@/components/ui'
-import useHashToken from '@/lib/useHashToken'
+import { BusyButton, Field } from '@/components/ui'
+import useLinkToken from '@/lib/useLinkToken'
 import { confirmError, fieldErrors, PASSWORD_HINT, rules } from '@/lib/validation'
 import authService from '@/services/authService'
 
@@ -11,7 +11,7 @@ const INVALID = 'This password reset link is not valid. Please request a new one
 
 /** Opened from the link in the password reset email. */
 export default function ResetPasswordPage() {
-  const token = useHashToken()
+  const token = useLinkToken()
   // Keyed by token, so opening another link in the same tab starts afresh.
   return <Reset key={token} token={token} />
 }
@@ -106,9 +106,9 @@ function Reset({ token }) {
                 />
               )}
             </Field>
-            <button className="btn btn-block" type="submit" disabled={busy}>
+            <BusyButton className="btn btn-block" type="submit" busy={busy} busyText="Saving…">
               Reset password
-            </button>
+            </BusyButton>
           </form>
         </>
       )}
@@ -120,7 +120,7 @@ function Reset({ token }) {
           </span>
           <h2>Password reset</h2>
           <output>{state.message}</output>
-          <a className="btn btn-block" href="#/login">
+          <a className="btn btn-block" href="/login">
             Sign in now
           </a>
         </div>
@@ -133,10 +133,10 @@ function Reset({ token }) {
           </span>
           <h2>We couldn’t reset your password</h2>
           <p role="alert">{state.message}</p>
-          <a className="btn btn-block" href="#/forgot">
+          <a className="btn btn-block" href="/forgot">
             Request a new link
           </a>
-          <a href="#/login" className="strong">
+          <a href="/login" className="strong">
             Back to sign in
           </a>
         </div>
